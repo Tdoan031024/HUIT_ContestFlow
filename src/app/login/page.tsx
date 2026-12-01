@@ -1,5 +1,7 @@
+import { connection } from 'next/server';
 import { AuthForm } from '@/components/auth-form';
 
-export default function LoginPage() {
+export default async function LoginPage() {
+  await connection();
   return <AuthForm />;
 }
