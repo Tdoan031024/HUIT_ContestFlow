@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -47,7 +49,7 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
         setConfirmation('');
       }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể kết nối máy chủ. Vui lòng thử lại.');
+      setError(userErrorMessage(reason, 'Không thể kết nối máy chủ. Vui lòng thử lại.'));
     } finally {
       setBusy(false);
     }

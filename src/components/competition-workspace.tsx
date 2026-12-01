@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog, EmptyState, Loading, Notice, PageHeader, SectionCard, StatusPill, formatDate, formatDateTime, useConfirmDialog, useTextPromptDialog } from '@/components/ui';
@@ -46,7 +48,7 @@ export function CompetitionWorkspace({ id, section }: { id: string; section: str
       const result = await api<{ competition: Omit<Competition, 'workspace'>; workspace: Round | null; permissions: { manage: boolean } }>(`/api/competitions/${id}`);
       setCompetition({ ...result.competition, workspace: result.workspace });
       setCanManage(result.permissions.manage);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không tải được cuộc thi.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không tải được cuộc thi.')); }
     finally { if (!silent) setLoading(false); }
   }
   useEffect(() => { void reload(); }, [id]);
@@ -94,7 +96,7 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
       } });
       setNotice('Đã lưu thông tin cuộc thi.'); setShowCompetitionDetails(false); await onReload();
     }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Không lưu được.'); } finally { setBusy(false); }
+    catch (reason) { setError(userErrorMessage(reason, 'Không lưu được.')); } finally { setBusy(false); }
   }
   const quickActions: { href: string; title: string; description: string; detail: string; icon: 'clipboard' | 'users' | 'trophy' }[] = [
     { href: `/competitions/${competition.id}/rubric`, title: 'Tiêu chí chấm', description: 'Tạo thang điểm và quy tắc đánh giá.', detail: 'Thiết lập cách chấm', icon: 'clipboard' },
@@ -593,7 +595,7 @@ function CompetitionActivity({ id }: { id: string }) {
   </SectionCard>;
 }
 
-function errorText(reason: unknown) { return reason instanceof Error ? reason.message : 'Đã xảy ra lỗi. Hãy thử lại.'; }
+function errorText(reason: unknown) { return userErrorMessage(reason, 'Đã xảy ra lỗi. Hãy thử lại.'); }
 function toDateTimeInput(value: string | null) {
   if (!value) return '';
   const date = new Date(value);

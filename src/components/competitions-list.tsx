@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, Loading, Notice, PageHeader, formatDate } from '@/components/ui';
@@ -13,15 +15,15 @@ export function CompetitionsList() {
   useEffect(() => {
     fetch('/api/competitions', { cache: 'no-store' })
       .then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error); setItems(body.competitions); })
-      .catch((reason) => setError(reason.message || 'Không tải được danh sách cuộc thi.'));
+      .catch((reason) => setError(userErrorMessage(reason, 'Không tải được danh sách cuộc thi.')));
   }, []);
   const filtered = useMemo(() => items?.filter((item) => item.name.toLowerCase().includes(query.trim().toLowerCase())) ?? [], [items, query]);
   const contestantTotal = useMemo(() => (items ?? []).reduce((sum, item) => sum + item._count.contestants, 0), [items]);
 
   return <>
     <PageHeader className="competition-page-heading" eyebrow="BAN TỔ CHỨC" title="Cuộc thi" description="Quản lý danh sách và tiến độ." action={<Link className="button primary-button" href="/competitions/new"><span className="competition-create-full">＋ Tạo cuộc thi</span><span className="competition-create-compact">＋ Tạo</span></Link>} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {!items ? <Loading /> : <>
+    {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => window.location.reload()}>Thử lại</button></Notice>}
+    {!items ? (error ? null : <Loading />) : <>
       <section className="competition-summary" aria-label="Tóm tắt danh sách cuộc thi">
         <div className="competition-summary-title"><span>KHÔNG GIAN ĐIỀU HÀNH</span><strong>{items.length.toLocaleString('vi-VN')} <small>cuộc thi</small></strong></div>
         <div className="competition-summary-stat"><span>Thí sinh</span><strong>{contestantTotal.toLocaleString('vi-VN')}</strong></div>

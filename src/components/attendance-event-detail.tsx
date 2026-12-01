@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import Link from 'next/link';
@@ -93,7 +95,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       setPageCount(recordData.pageCount);
       setAudit(auditData.events);
     } catch (reason) {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Không tải được dữ liệu sự kiện.');
+      if (!controller.signal.aborted) setError(userErrorMessage(reason, 'Không tải được dữ liệu sự kiện.'));
     } finally {
       if (pendingLoad.current === controller) {
         pendingLoad.current = null;
@@ -134,7 +136,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       if (!response.ok) throw new Error(await readError(response));
       setNotice(action === 'OPEN' ? 'Điểm danh đã được mở.' : action === 'CLOSE' ? 'Điểm danh đã đóng.' : action === 'COMPLETE' ? 'Sự kiện đã hoàn tất.' : 'Sự kiện đã lưu trữ.');
       await reload();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không thể cập nhật sự kiện.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không thể cập nhật sự kiện.')); }
     finally { setBusy(false); }
   }
 
@@ -163,7 +165,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       const response = await fetch(`/api/attendance/${eventId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       if (!response.ok) throw new Error(await readError(response));
       setEditOpen(false); setNotice('Đã lưu cấu hình sự kiện.'); await reload();
-    } catch (reason) { setEditError(reason instanceof Error ? reason.message : 'Không lưu được cấu hình.'); }
+    } catch (reason) { setEditError(userErrorMessage(reason, 'Không lưu được cấu hình.')); }
   }
 
   async function manualCheckIn(formEvent: FormEvent<HTMLFormElement>) {
@@ -175,7 +177,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       const response = await fetch(`/api/attendance/${eventId}/manual-check-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error(await readError(response));
       setManualOpen(false); setNotice('Đã ghi nhận điểm danh ngoại lệ và lưu nhật ký thao tác.'); await reload();
-    } catch (reason) { setManualError(reason instanceof Error ? reason.message : 'Không ghi nhận được.'); }
+    } catch (reason) { setManualError(userErrorMessage(reason, 'Không ghi nhận được.')); }
   }
 
   async function deleteRecord(record: AttendanceRecord) {
@@ -185,7 +187,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       if (!response.ok) throw new Error(await readError(response));
       setNotice('Đã xóa lượt điểm danh và ảnh liên quan.');
       await reload();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không xóa được lượt điểm danh.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không xóa được lượt điểm danh.')); }
   }
 
   async function copyPublicLink() {
@@ -207,7 +209,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       const response = await fetch(`/api/attendance/${eventId}`, { method: 'DELETE' });
       if (!response.ok) throw new Error(await readError(response));
       window.location.assign('/attendance');
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không xóa được sự kiện.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không xóa được sự kiện.')); }
     finally { setBusy(false); }
   }
 

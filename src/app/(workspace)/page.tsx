@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { userErrorMessage } from '@/lib/user-error';
 import { useEffect, useState } from 'react';
 import { EmptyState, Loading, Notice, PageHeader, StatusPill, formatDate } from '@/components/ui';
 import { auditActionLabel } from '@/lib/audit-labels';
@@ -17,13 +18,34 @@ type Data = {
 export default function DashboardPage() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { fetch('/api/dashboard', { cache: 'no-store' }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error); setData(body); }).catch((reason) => setError(reason.message || 'Không tải được dữ liệu.')); }, []);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch('/api/dashboard', { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) {
+          const body = await response.json().catch(() => null);
+          throw new Error(typeof body?.error === 'string' ? body.error : 'Không tải được tổng quan. Vui lòng thử lại.');
+        }
+        const body = await response.json().catch(() => null) as Data | null;
+        if (!body?.stats || !Array.isArray(body.competitions) || !Array.isArray(body.activities)) {
+          throw new Error('Máy chủ trả dữ liệu tổng quan không hợp lệ.');
+        }
+        if (!controller.signal.aborted) setData(body);
+      } catch (reason) {
+        if (!controller.signal.aborted) setError(userErrorMessage(reason, 'Không tải được tổng quan.'));
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [attempt]);
   const pendingScores = data ? Math.max(0, data.stats.expectedScores - data.stats.submittedScores) : 0;
 
   return <>
     <PageHeader eyebrow="TỔNG QUAN" title="Tổng quan" description="Cuộc thi, tiến độ chấm và hoạt động." action={data?.systemRole === 'ADMIN' ? <Link className="button primary-button" href="/competitions/new">＋ Tạo cuộc thi</Link> : undefined} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {!data ? <Loading /> : <>
+    {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => { setError(''); setAttempt((value) => value + 1); }}>Thử lại</button></Notice>}
+    {!data ? (error ? null : <Loading />) : <>
       {data.systemRole === 'JUDGE' ? <section className="judge-dashboard" aria-label="Công việc chấm thi của bạn">
         <div className={`judge-dashboard-next${pendingScores === 0 && data.stats.expectedScores > 0 ? ' is-complete' : ''}`}>
           <div className="judge-dashboard-next-copy">

@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import Link from 'next/link';
@@ -60,6 +62,7 @@ export function AttendanceWorkspace() {
   const [filter, setFilter] = useState('ALL');
   const [showCreate, setShowCreate] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
@@ -70,11 +73,16 @@ export function AttendanceWorkspace() {
     setError('');
     try {
       const response = await fetch('/api/attendance', { cache: 'no-store' });
-      if (!response.ok) throw new Error(await responseError(response));
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw new Error(typeof body?.error === 'string' ? body.error : 'Không tải được danh sách sự kiện. Vui lòng thử lại.');
+      }
       const data = await response.json() as { events: AttendanceEvent[] };
+      if (!Array.isArray(data.events)) throw new Error('Máy chủ trả danh sách sự kiện không hợp lệ.');
       setEvents(data.events);
+      setLoaded(true);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không tải được danh sách sự kiện.');
+      setError(userErrorMessage(reason, 'Không tải được danh sách sự kiện.'));
     } finally {
       setLoading(false);
     }
@@ -118,7 +126,7 @@ export function AttendanceWorkspace() {
       setNotice('Đã tạo sự kiện. Hãy kiểm tra cấu hình rồi mở điểm danh khi sẵn sàng.');
       await load();
     } catch (reason) {
-      setFormError(reason instanceof Error ? reason.message : 'Không thể tạo sự kiện.');
+      setFormError(userErrorMessage(reason, 'Không thể tạo sự kiện.'));
     }
   }
 
@@ -132,7 +140,7 @@ export function AttendanceWorkspace() {
       setNotice(action === 'OPEN' ? 'Điểm danh đã được mở.' : action === 'CLOSE' ? 'Điểm danh đã đóng.' : action === 'COMPLETE' ? 'Sự kiện đã hoàn tất.' : 'Sự kiện đã lưu trữ.');
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể cập nhật sự kiện.');
+      setError(userErrorMessage(reason, 'Không thể cập nhật sự kiện.'));
     } finally {
       setBusyId(null);
     }
@@ -143,16 +151,16 @@ export function AttendanceWorkspace() {
     {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => void load()}>Thử lại</button></Notice>}
 
-    <section className="attendance-metrics" aria-label="Tổng quan điểm danh">
+    {loaded && <section className="attendance-metrics" aria-label="Tổng quan điểm danh">
       <div className="attendance-metric"><span className="attendance-metric-label">Sự kiện đang mở</span><strong>{activeEvents}</strong><small>Đang tiếp nhận điểm danh</small></div>
       <div className="attendance-metric"><span className="attendance-metric-label">Đã điểm danh</span><strong>{totalCheckedIn.toLocaleString('vi-VN')}<i> / {totalExpected.toLocaleString('vi-VN')}</i></strong><small>Tổng các sự kiện</small></div>
       <div className="attendance-metric"><span className="attendance-metric-label">Đang trong hàng đợi</span><strong>{totalWaiting}</strong><small>Đang chờ đến lượt</small></div>
       <div className="attendance-metric"><span className="attendance-metric-label">Lượt chưa thành công</span><strong>{totalFailed.toLocaleString('vi-VN')}</strong><small>Các lần gửi bị từ chối khi xác minh</small></div>
-    </section>
+    </section>}
 
     <section className="attendance-workspace" aria-labelledby="attendance-events-heading">
       <div className="attendance-section-heading">
-        <div><h2 id="attendance-events-heading">Sự kiện</h2><p>{loading ? 'Đang tải…' : `${visibleEvents.length} sự kiện phù hợp`}</p></div>
+        <div><h2 id="attendance-events-heading">Sự kiện</h2><p>{loading ? 'Đang tải…' : loaded ? `${visibleEvents.length} sự kiện phù hợp` : 'Danh sách chưa tải được'}</p></div>
         <div className="attendance-toolbar attendance-list-toolbar">
           <label className="attendance-search"><Icon name="search" size={17} /><span className="sr-only">Tìm sự kiện</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc địa điểm" /></label>
           <label className="attendance-filter"><span className="sr-only">Lọc theo trạng thái</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ALL">Tất cả</option><option value="OPEN">Đang mở</option><option value="DRAFT">Bản nháp</option><option value="CLOSED">Đã đóng</option><option value="COMPLETED">Đã hoàn tất</option><option value="ARCHIVED">Đã lưu trữ</option></select></label>
@@ -160,7 +168,7 @@ export function AttendanceWorkspace() {
         </div>
       </div>
 
-      {loading ? <div className="attendance-loading" role="status">Đang tải sự kiện…</div> : visibleEvents.length ? <div className="attendance-event-list">
+      {loading ? <div className="attendance-loading" role="status">Đang tải sự kiện…</div> : !loaded ? null : visibleEvents.length ? <div className="attendance-event-list">
         {visibleEvents.map((event) => {
           const percent = event.expectedAttendees ? Math.min(100, Math.round((event.checkedIn / event.expectedAttendees) * 100)) : 0;
           const status = eventStatuses[event.status];

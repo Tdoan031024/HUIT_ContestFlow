@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { useEffect, useState, type DragEvent } from 'react';
 import { AppSelect } from '@/components/app-select';
 import { Icon } from '@/components/icons';
@@ -62,7 +64,7 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
       setSavedFingerprint(JSON.stringify(nextCriteria));
       setExpanded(null);
     }).catch((reason) => {
-      if (mounted) showAlert({ title: 'Không tải được bộ tiêu chí', description: reason instanceof Error ? reason.message : 'Hãy tải lại trang sau ít phút.', tone: 'error' });
+      if (mounted) showAlert({ title: 'Không tải được bộ tiêu chí', description: userErrorMessage(reason, 'Hãy tải lại trang sau ít phút.'), tone: 'error' });
     });
     return () => { mounted = false; };
   }, [id, showAlert]);
@@ -110,7 +112,7 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
       setSavedFingerprint(JSON.stringify(savedCriteria));
       await refreshCompetition();
       showAlert({ title: 'Đã áp dụng bộ tiêu chí', description: `Bộ tiêu chí phiên bản ${data.version.version} đã sẵn sàng cho giám khảo chấm.`, tone: 'success' });
-    } catch (reason) { showAlert({ title: 'Chưa áp dụng được bộ tiêu chí', description: reason instanceof Error ? reason.message : 'Hãy thử lại sau ít phút.', tone: 'error' }); }
+    } catch (reason) { showAlert({ title: 'Chưa áp dụng được bộ tiêu chí', description: userErrorMessage(reason, 'Hãy thử lại sau ít phút.'), tone: 'error' }); }
     finally { setBusy(false); }
   }
 

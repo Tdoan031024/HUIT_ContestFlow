@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import Link from 'next/link';
 import { Icon } from '@/components/icons';
 import { AppSelect } from '@/components/app-select';
@@ -331,6 +333,6 @@ function serializeCriterionValue(type: Criterion['type'], value: unknown) {
   if (type === 'PASS_FAIL') return value === 'true' ? true : value === 'false' ? false : value;
   return value;
 }
-function message(reason: unknown) { return reason instanceof Error ? reason.message : 'Đã xảy ra lỗi. Hãy thử lại.'; }
+function message(reason: unknown) { return userErrorMessage(reason, 'Đã xảy ra lỗi. Hãy thử lại.'); }
 function decimalPlaces(value: number) { return Math.max(0, (String(value).split('.')[1] ?? '').length); }
 function formatSavedTime(value: Date | null) { return value ? new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(value) : 'vừa xong'; }

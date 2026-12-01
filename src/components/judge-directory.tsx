@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Dialog, EmptyState, Loading, Notice, PageHeader, SectionCard, StatusPill, formatDate, useConfirmDialog } from '@/components/ui';
 import { Icon } from '@/components/icons';
@@ -44,7 +46,7 @@ export function JudgeDirectory() {
   async function load() {
     setError('');
     try { const result = await request<{ judges: Judge[] }>('/api/judges'); setJudges(result.judges); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Không tải được danh sách giám khảo.'); }
+    catch (reason) { setError(userErrorMessage(reason, 'Không tải được danh sách giám khảo.')); }
   }
 
   useEffect(() => { void load(); }, []);
@@ -68,7 +70,7 @@ export function JudgeDirectory() {
       setShowCreate(false);
       setNotice('Đã tạo tài khoản giám khảo. Tài khoản này có thể được phân công vào các cuộc thi.');
       await load();
-    } catch (reason) { setCreateError(reason instanceof Error ? reason.message : 'Không thể tạo tài khoản.'); }
+    } catch (reason) { setCreateError(userErrorMessage(reason, 'Không thể tạo tài khoản.')); }
     finally { setBusy(false); }
   }
 
@@ -78,7 +80,7 @@ export function JudgeDirectory() {
     try {
       const result = await request<{ judge: JudgeDetail }>(`/api/judges/${judge.id}`);
       setViewingJudge(result.judge);
-    } catch (reason) { setDetailError(reason instanceof Error ? reason.message : 'Không tải được thông tin giám khảo.'); }
+    } catch (reason) { setDetailError(userErrorMessage(reason, 'Không tải được thông tin giám khảo.')); }
     finally { setDetailLoading(false); }
   }
 
@@ -96,7 +98,7 @@ export function JudgeDirectory() {
       setEditingJudge(null);
       setNotice('Đã cập nhật tài khoản giám khảo.');
       await load();
-    } catch (reason) { setEditError(reason instanceof Error ? reason.message : 'Không thể cập nhật tài khoản.'); }
+    } catch (reason) { setEditError(userErrorMessage(reason, 'Không thể cập nhật tài khoản.')); }
     finally { setBusy(false); }
   }
 
@@ -124,7 +126,7 @@ export function JudgeDirectory() {
         setNotice(`Đã xóa tài khoản ${judge.fullName}.`);
       }
       await load();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không thể cập nhật tài khoản.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không thể cập nhật tài khoản.')); }
     finally { setBusy(false); }
   }
 

@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
@@ -19,7 +21,7 @@ export default function NewCompetitionPage() {
       const response = await fetch('/api/competitions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Không tạo được cuộc thi.');
       router.push(`/competitions/${result.competition.id}`); router.refresh();
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Có lỗi xảy ra.'); } finally { setBusy(false); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Có lỗi xảy ra.')); } finally { setBusy(false); }
   }
   return <>
     <PageHeader eyebrow="THIẾT LẬP" title="Tạo cuộc thi mới" description="Khai báo thông tin cuộc thi trước khi thêm thí sinh, tiêu chí và giám khảo." action={<Link href="/competitions" className="button secondary-button">← Danh sách</Link>} />

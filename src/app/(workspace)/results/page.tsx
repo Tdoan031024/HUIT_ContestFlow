@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { EmptyState, Loading, Notice, PageHeader, StatusPill, formatDateTime } from '@/components/ui';
@@ -10,14 +12,14 @@ export default function ResultsPage() {
   const [rounds, setRounds] = useState<Round[] | null>(null);
   const [systemRole, setSystemRole] = useState<'ADMIN' | 'JUDGE' | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { fetch('/api/results', { cache: 'no-store' }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error); setRounds(body.rounds); setSystemRole(body.systemRole); }).catch((reason) => { setError(reason.message || 'Không thể tải kết quả.'); setRounds([]); }); }, []);
+  useEffect(() => { fetch('/api/results', { cache: 'no-store' }).then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error); setRounds(body.rounds); setSystemRole(body.systemRole); }).catch((reason) => { setError(userErrorMessage(reason, 'Không thể tải kết quả.')); }); }, []);
   const workspaces = rounds?.filter((round) => round.sequence === 1) ?? [];
   const publishedCount = workspaces.filter((round) => round.snapshots.some((snapshot) => snapshot.published)).length;
   const entryCount = workspaces.reduce((total, round) => total + round._count.entries, 0);
   return <>
     <PageHeader eyebrow={systemRole === 'JUDGE' ? 'GIÁM KHẢO' : 'BAN TỔ CHỨC'} title="Kết quả" description={systemRole === 'JUDGE' ? 'Kết quả đã được công bố.' : 'Theo dõi tiến độ và công bố kết quả cuộc thi.'} />
-    {error && <Notice tone="error">{error}</Notice>}
-    {rounds === null ? <Loading /> : workspaces.length ? <>
+    {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => window.location.reload()}>Thử lại</button></Notice>}
+    {rounds === null ? (error ? null : <Loading />) : workspaces.length ? <>
       <section className="results-summary" aria-label="Tóm tắt kết quả">
         <div><span>CUỘC THI</span><strong>{new Set(workspaces.map((round) => round.competition.id)).size}</strong></div>
         <div><span>ĐÃ CÔNG BỐ</span><strong>{publishedCount}</strong></div>

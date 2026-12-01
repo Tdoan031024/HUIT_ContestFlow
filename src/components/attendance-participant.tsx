@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/icons';
 
@@ -114,7 +116,7 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
       const data = await response.json() as { status: QueueStatus };
       setStatus(data.status);
       pollDelayRef.current = 5000;
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không vào được hàng đợi.'); }
+    } catch (reason) { setError(userErrorMessage(reason, 'Không vào được hàng đợi.')); }
     finally { setBusy(false); }
   }
 
@@ -195,7 +197,7 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
       setError(!navigator.onLine
         ? 'Mất kết nối khi gửi. Thông tin vẫn còn trên trang. Hãy kết nối mạng rồi gửi lại.'
         : reason instanceof TypeError ? 'Không kết nối được với máy chủ. Vui lòng gửi lại.'
-          : reason instanceof Error ? reason.message : 'Không thể gửi điểm danh.');
+          : userErrorMessage(reason, 'Không thể gửi điểm danh.'));
     }
     finally { setBusy(false); }
   }

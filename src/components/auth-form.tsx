@@ -1,5 +1,7 @@
 'use client';
 
+import { userErrorMessage } from '@/lib/user-error';
+
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -31,7 +33,7 @@ export function AuthForm() {
       router.replace(destination);
       router.refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Không thể kết nối máy chủ.');
+      setError(userErrorMessage(reason, 'Không thể kết nối máy chủ.'));
     } finally {
       setBusy(false);
     }
