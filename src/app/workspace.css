@@ -376,7 +376,19 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
 .results-row-index { color: #7f949e; font-size: 14px; font-weight: 600; }
 .results-row-main > span { color: #758992; font-size: 9px; }
 .results-row-main h3 { margin: 2px 0; color: #1a3b4e; font-size: 12px; font-weight: 650; }
-.results-row-meta { color: #71838c; font-size: 9px; }
+.results-row-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #71838c; font-size: 9px; }
+.results-missing { margin-top: 8px; }
+.results-missing summary { width: fit-content; cursor: pointer; font-weight: 600; }
+.results-missing ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 4px 12px;
+  max-height: 180px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 4px 0;
+  list-style: none;
+}
 .results-row-action { display: inline-flex; min-height: 42px; align-items: center; gap: 6px; color: var(--blue); font-size: 10px; font-weight: 650; }
 .results-row-action b { transition: transform .16s ease; }
 .results-row-action:hover b { transform: translateX(3px); }
