@@ -140,7 +140,7 @@ export function JudgeDirectory() {
     {notice && <Notice tone="success">{notice}</Notice>}{error && <Notice tone="error">{error}</Notice>}
     <div className="judge-directory-layout">
       <SectionCard title="Tài khoản giám khảo" subtitle="Mỗi người chỉ cần một tài khoản cho toàn hệ thống.">
-        <label className="judge-directory-search"><Icon name="search" size={18} /><input className="field-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên, username hoặc email" aria-label="Tìm giám khảo" /></label>
+        <label className="judge-directory-search"><Icon name="search" size={18} /><input className="field-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tên, tài khoản hoặc email" aria-label="Tìm giám khảo theo tên, tài khoản hoặc email" /></label>
         {!judges ? <Loading label="Đang tải danh sách giám khảo…" /> : filteredJudges.length ? <div className="judge-directory-list">
           {filteredJudges.map((judge) => <article className="judge-directory-item" key={judge.id}>
             <div className="judge-directory-avatar" aria-hidden="true">{judge.fullName.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('')}</div>

@@ -17,6 +17,7 @@
   --canvas: #f9fafb;
   --surface: #fff;
   --surface-raised: #fff;
+  --interactive-hover: #f8fafc;
   --navy: #111827;
   --navy-soft: #1f3f68;
   --blue: #465fff;
@@ -41,6 +42,7 @@ html[data-theme="dark"] {
   --canvas: #101828;
   --surface: #1d2939;
   --surface-raised: #253449;
+  --interactive-hover: var(--surface-raised);
   --navy: #0b1120;
   --navy-soft: #1b3556;
   --blue: #8098f9;

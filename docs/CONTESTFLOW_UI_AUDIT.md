@@ -202,10 +202,20 @@ Ca hồi quy Tổng quan trả về 50% (1/2), vẫn hiện việc cần xử l�
 
 ## Đối chiếu giao diện sáng và tối
 
+- Ảnh production bổ sung cho thấy hàng cuộc thi trên trang Kết quả nhận nền sáng khi rê chuột ở giao diện tối. Nền khi hover hoặc khi liên kết trong hàng nhận focus dùng màu theo giao diện. Chỉ số thứ tự được căn giữa trong ô vuông. Đã đối chiếu ảnh QA sáng và tối ở 390 và 1376 px.
+
 - Đối chiếu ảnh ở 390 px cho Đăng nhập, Phiếu chấm đã nộp, Chi tiết sự kiện đang mở và Check-in công khai. Ảnh dùng dữ liệu QA và thiết lập giao diện của ứng dụng. Mỗi màn có một ảnh cho mỗi chế độ.
 - Chữ trắng trên nút đăng nhập ở chế độ tối có tương phản 2,70:1. Sau khi dùng chung màu nút chính, tỷ lệ là 4,84:1 ở trạng thái thường và 6,50:1 khi rê chuột. Đây là phép tính cho cặp màu cụ thể của nút.
 - Thanh điều hướng và khung phiếu chấm dùng màu viền theo giao diện tối để tránh đường viền sáng gắt.
 - Các trạng thái lỗi, rỗng, đang tải và các hộp thoại của những màn còn lại vẫn cần chạy qua cả hai chế độ. Kiểm tra này chưa bao phủ toàn bộ WCAG.
+
+## Hồi quy giao diện theo trạng thái
+
+- Dùng dữ liệu QA riêng cho vai trò Admin, Giám khảo và người tham gia. Kiểm tra HTTP bao phủ 23 ca, gồm 21 màn, Tổng quan ở vai trò Giám khảo và đường dẫn chuyển hướng `/setup`. Tất cả trả HTTP 200 ở đích.
+- Rà nhóm màu tương tác của Kết quả, menu Giám khảo, CSV thí sinh, bộ lọc và phân công Giám khảo, Tiêu chí chấm và bộ chọn dùng chung. Nền sáng gán cố định được thay bằng màu theo giao diện. Ô chi tiết Nhật ký và mã thí sinh cũng dùng màu theo giao diện. Rút ngắn gợi ý tìm Giám khảo để giảm cắt chữ trên mobile.
+- `npm run test:ui-theme` kiểm tra sáu quy tắc màu và hai ngưỡng tương phản chữ trên nền hover. Workflow `ui-theme.yml` chạy khi push `dev` và khi mở hoặc cập nhật pull request vào `dev` hoặc `main`.
+- Ảnh trạng thái ban đầu, menu Giám khảo mở và hàng Kết quả nhận focus ở 390 px nằm trong `../.tmp/theme-regression-light/` và `../.tmp/theme-regression-dark/`. Ảnh chụp lại sau bản sửa nằm trong `../.tmp/theme-final-light/` và `../.tmp/theme-final-dark/`, gồm Nhật ký, Thí sinh và Giám khảo ở 390 px, Kết quả và Giám khảo ở 768 và 1440 px.
+- Cần kiểm tra tiếp toàn bộ trạng thái hộp thoại và lỗi nhập liệu, các màn còn lại ở tablet/desktop, thứ tự Tab và thiết bị thật.
 
 ## Thứ tự xử lý và tiêu chí chốt
 
