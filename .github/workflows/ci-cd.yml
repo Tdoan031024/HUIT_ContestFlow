@@ -122,16 +122,27 @@ jobs:
             touch tmp/restart.txt
 
       - name: Verify production login after restart
-        run: |
-          login_html=$(mktemp)
-          trap 'rm -f "$login_html"' EXIT
-          for attempt in $(seq 1 12); do
-            if curl --fail --silent --show-error --max-time 10 \
-              https://contestflow.huitmedia.edu.vn/login -o "$login_html" &&
-              grep -Fq 'href="/forgot-password"' "$login_html"; then
-              exit 0
-            fi
-            sleep 5
-          done
-          echo "::error::Production login is unavailable or still serving the old form."
-          exit 1
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ secrets.CPANEL_HOST }}
+          username: ${{ secrets.CPANEL_USER }}
+          key: ${{ secrets.CPANEL_SSH_KEY }}
+          port: ${{ secrets.CPANEL_SSH_PORT || 22 }}
+          script_stop: true
+          script: |
+            set -eu
+            origin=https://contestflow.huitmedia.edu.vn
+            login_html=$(mktemp)
+            trap 'rm -f "$login_html"' EXIT
+            for attempt in $(seq 1 30); do
+              if curl --fail --silent --show-error --max-time 10 "$origin/login" -o "$login_html" &&
+                grep -Fq 'href="/forgot-password"' "$login_html" &&
+                curl --fail --silent --show-error --max-time 10 "$origin/api/health" >/dev/null; then
+                echo "Production login and database health verified."
+                exit 0
+              fi
+              echo "Production not ready (attempt $attempt of 30)."
+              sleep 5
+            done
+            echo "Production login or database health did not recover after restart." >&2
+            exit 1
