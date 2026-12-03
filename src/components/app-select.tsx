@@ -162,7 +162,7 @@ export function AppSelect({ value, options, onValueChange, placeholder = 'Chọn
           {value === option.value && <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8" /></svg>}
         </button>)}
       </div>,
-      document.body,
+      triggerRef.current?.closest('dialog[open]') ?? document.body,
     )}
   </>;
 }

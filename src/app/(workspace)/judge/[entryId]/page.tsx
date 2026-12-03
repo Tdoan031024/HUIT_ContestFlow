@@ -4,5 +4,5 @@ import { requirePageRole } from '@/lib/page-auth';
 export default async function JudgeScorePage({ params }: { params: Promise<{ entryId: string }> }) {
   await requirePageRole('JUDGE');
   const { entryId } = await params;
-  return <JudgeScoreForm entryId={entryId} />;
+  return <JudgeScoreForm key={entryId} entryId={entryId} />;
 }

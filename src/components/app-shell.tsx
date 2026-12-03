@@ -24,6 +24,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarCloseRef = useRef<HTMLButtonElement>(null);
   const visibleLinks = links.filter((item) => item.href === '/judge' ? user.systemRole === 'JUDGE' : item.href === '/competitions' || item.href === '/judges' || item.href === '/attendance' ? user.systemRole === 'ADMIN' : true);
   const section = renderPathname === '/competitions/new' ? 'new' : renderPathname.startsWith('/competitions/') ? renderPathname.split('/')[3] ?? 'overview' : '';
   const currentLabel = links.find((item) => item.href === renderPathname)?.label
@@ -45,18 +46,25 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
 
   useEffect(() => {
     if (!sidebarOpen) return;
+    const mobile = window.matchMedia('(max-width: 680px)');
+    const closeOnResize = () => { if (!mobile.matches) setSidebarOpen(false); };
+    closeOnResize();
+    if (!mobile.matches) return;
+    sidebarCloseRef.current?.focus();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSidebarOpen(false);
-        sidebarToggleRef.current?.focus();
+        requestAnimationFrame(() => sidebarToggleRef.current?.focus());
       }
     };
     window.addEventListener('keydown', closeOnEscape);
+    mobile.addEventListener('change', closeOnResize);
     return () => {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', closeOnEscape);
+      mobile.removeEventListener('change', closeOnResize);
     };
   }, [sidebarOpen]);
 
@@ -70,14 +78,14 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
 
   return (
     <div className={`app-shell${sidebarOpen ? ' has-sidebar-open' : ''}`} data-mobile-mode={mobileMode}>
-      <a className="skip-link" href="#main-content">Bỏ qua điều hướng</a>
-      {sidebarOpen && <button className="sidebar-backdrop" type="button" aria-label="Đóng menu điều hướng" onClick={() => setSidebarOpen(false)} />}
+      <a className="skip-link" href="#main-content" inert={sidebarOpen}>Bỏ qua điều hướng</a>
+      {sidebarOpen && <button className="sidebar-backdrop" type="button" tabIndex={-1} aria-label="Đóng menu điều hướng" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => sidebarToggleRef.current?.focus()); }} />}
       <aside className={`sidebar${sidebarOpen ? ' is-open' : ''}`} id="app-sidebar">
         <Link className="brand" href="/" aria-label="HUIT ContestFlow trang chủ" onClick={() => setSidebarOpen(false)}>
           <Image className="brand-school-logo" src="/brand/huit-logo.jpg" width={2048} height={2048} alt="HUIT Media" priority />
           <span className="brand-name">ContestFlow</span>
         </Link>
-        <button className="sidebar-mobile-close" type="button" aria-label="Đóng menu" onClick={() => { setSidebarOpen(false); sidebarToggleRef.current?.focus(); }}><Icon name="close" size={20} /></button>
+        <button ref={sidebarCloseRef} className="sidebar-mobile-close" type="button" aria-label="Đóng menu" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => sidebarToggleRef.current?.focus()); }}><Icon name="close" size={20} /></button>
         <div className="workspace-caption">{user.systemRole === 'ADMIN' ? 'BAN TỔ CHỨC' : 'HỘI ĐỒNG GIÁM KHẢO'}</div>
         <nav className="sidebar-nav" aria-label="Điều hướng chính">
           {visibleLinks.map((item) => {
@@ -93,7 +101,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           <button className="logout-button" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout} disabled={busy}><Icon name="logout" /></button>
         </div>
       </aside>
-      <div className="main-area">
+      <div className="main-area" inert={sidebarOpen}>
         <header className="topbar">
           <button ref={sidebarToggleRef} className="sidebar-toggle" type="button" aria-label={sidebarOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'} aria-expanded={sidebarOpen} aria-controls="app-sidebar" onClick={() => setSidebarOpen((open) => !open)}><Icon name={sidebarOpen ? 'close' : 'menu'} size={21} /></button>
           <Link className="mobile-media-brand" href="/" aria-label="HUIT Media, về trang tổng quan">

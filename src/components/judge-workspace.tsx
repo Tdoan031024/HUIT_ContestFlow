@@ -144,6 +144,7 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
   const [loaded, setLoaded] = useState(false);
   const [changed, setChanged] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [saved, setSaved] = useState(false);
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [competitionId, setCompetitionId] = useState<string | null>(null);
@@ -151,6 +152,9 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
   const [notice, setNotice] = useState('');
   const readOnly = payload?.scoreSheet?.status === 'SUBMITTED' || payload?.scoreSheet?.locked === true;
   const scoreFooter = useRef<HTMLDivElement>(null);
+  const editRevision = useRef(0);
+  const attemptedRevision = useRef(0);
+  const saveInFlight = useRef(false);
   const hasScoreForm = payload !== null;
 
   useEffect(() => {
@@ -207,14 +211,19 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
   }, [entryId]);
 
   async function persist(submit: boolean) {
-    if (!payload) return;
+    if (!payload || readOnly || saveInFlight.current) return;
+    const revision = editRevision.current;
+    attemptedRevision.current = revision;
+    saveInFlight.current = true;
     setSaving(true); setSaved(false); setError(''); setNotice('');
     const details = Object.entries(scores).filter(([, state]) => isAnswered(state.value)).map(([criterionId, state]) => ({ criterionId, value: serializeCriterionValue(payload.rubric.criteria.find((criterion) => criterion.id === criterionId)?.type ?? 'NUMERIC', state.value), comment: state.comment }));
     try {
       const result = await request<{ scoreSheet: { id: string; status: string; totalScore: string | number | null; submittedAt: string | null } }>(`/api/scores/${entryId}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ details, submit }) });
       setPayload({ ...payload, scoreSheet: { ...(payload.scoreSheet ?? { id: result.scoreSheet.id, details: [] }), ...result.scoreSheet } as NonNullable<typeof payload>['scoreSheet'] });
-      setChanged(false); setSaved(true); setSavedAt(new Date());
-      setNotice(submit ? 'Phiếu chấm đã được nộp. Bạn không thể tự sửa sau khi nộp.' : 'Bản nháp đã được lưu.');
+      if (revision === editRevision.current) {
+        setChanged(false); setSaved(true); setSavedAt(new Date());
+        setNotice(submit ? 'Phiếu chấm đã được nộp. Bạn không thể tự sửa sau khi nộp.' : 'Bản nháp đã được lưu.');
+      }
       if (submit) {
         let nextEntry: { id: string; competitionId: string } | null = null;
         let destinationCompetitionId = competitionId;
@@ -243,33 +252,50 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
         router.replace(`/judge?${params.toString()}`);
       }
     } catch (reason) { setError(message(reason)); }
-    finally { setSaving(false); }
+    finally { saveInFlight.current = false; setSaving(false); }
   }
 
   useEffect(() => {
-    if (!loaded || !changed || readOnly) return;
+    if (!loaded || !changed || readOnly || saving || confirming || attemptedRevision.current === editRevision.current) return;
     const timer = window.setTimeout(() => { void persist(false); }, 900);
     return () => window.clearTimeout(timer);
-  }, [scores, changed, loaded, readOnly]);
+  }, [scores, changed, loaded, readOnly, saving, confirming]);
+
+  useEffect(() => {
+    if (!changed || readOnly) return;
+    function warnBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [changed, readOnly]);
 
   function updateValue(criterionId: string, value: unknown) {
+    editRevision.current += 1;
     setScores((current) => ({ ...current, [criterionId]: { value, comment: current[criterionId]?.comment ?? '' } }));
     setChanged(true); setSaved(false);
   }
   function updateComment(criterionId: string, value: string) {
+    editRevision.current += 1;
     setScores((current) => ({ ...current, [criterionId]: { value: current[criterionId]?.value, comment: value } }));
     setChanged(true); setSaved(false);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (saveInFlight.current || confirming) return;
+    setConfirming(true);
     const gateNote = currentEvaluation?.outcome === 'FAIL' ? ' Có điều kiện bắt buộc đang không đạt.' : '';
     const accepted = await confirm({ title: 'Nộp phiếu chấm?', description: `Điểm hiện tại là ${currentTotal === null ? 'chưa có điểm số' : currentTotal.toFixed(payload?.round.roundingPrecision ?? 2)}.${gateNote} Sau khi nộp, bạn không thể tự sửa; Admin cần mở lại phiếu nếu cần điều chỉnh.`, confirmLabel: 'Nộp phiếu' });
     if (accepted) void persist(true);
+    setConfirming(false);
   }
 
   if (!payload) return <><PageHeader className="score-page-heading" title="Chấm điểm" />{error && <Notice tone="error">{error}</Notice>}{!error && <Loading />}</>;
   return <>
-    <PageHeader className="score-page-heading" title="Chấm điểm" action={<Link className="button secondary-button score-back-button" href={competitionId ? `/judge?competitionId=${encodeURIComponent(competitionId)}` : '/judge'} aria-label="Quay lại danh sách chấm thi" title="Quay lại danh sách chấm thi"><Icon name="arrow-left" size={18} /><span className="score-back-label">Danh sách</span></Link>} />
+    <PageHeader className="score-page-heading" title="Chấm điểm" action={<Link className="button secondary-button score-back-button" href={competitionId ? `/judge?competitionId=${encodeURIComponent(competitionId)}` : '/judge'} onNavigate={(event) => {
+      if (!readOnly && changed && !window.confirm('Phiếu có thay đổi chưa lưu. Bạn vẫn muốn quay lại danh sách?')) event.preventDefault();
+    }} aria-label="Quay lại danh sách chấm thi" title="Quay lại danh sách chấm thi"><Icon name="arrow-left" size={18} /><span className="score-back-label">Danh sách</span></Link>} />
     {error && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
     {payload.scoreSheet?.locked && <Notice tone="warning">Kết quả đã khóa. {payload.scoreSheet.status === 'SUBMITTED' ? 'Bạn đang xem phiếu đã nộp.' : 'Bạn đang xem bản nháp đã khóa.'} Liên hệ Ban tổ chức nếu cần mở lại phiếu.</Notice>}
     {payload.round.status === 'COMPLETED' && !readOnly && <Notice tone="warning">Cuộc thi đã kết thúc. Bạn có thể hoàn tất bản nháp đã tạo; để tiếp tục chấm, hãy liên hệ Admin mở lại phiếu.</Notice>}

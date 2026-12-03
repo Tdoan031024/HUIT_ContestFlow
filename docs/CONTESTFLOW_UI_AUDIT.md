@@ -191,6 +191,22 @@ Ba màn tài khoản ở 390 px tái hiện AUTH-02. Nút gửi liên kết bị
 
 Ca hồi quy Tổng quan trả về 50% (1/2), vẫn hiện việc cần xử lý cho lượt 0/1. Build, TypeScript, toàn bộ E2E nghiệp vụ và 13 bài kiểm thử tính điểm đã qua. Đã chụp lại 10 màn bị ảnh hưởng ở 390 px, kiểm tra thêm Đăng nhập và Nhật ký ở 768, 1024 và 1440 px. Ở 768 px, các ô chi tiết Nhật ký xuống một cột để tránh cắt chữ, khiến những dòng nhiều chi tiết cao hơn. Ảnh sau sửa nằm ở `../.tmp/ui-polish/` và `../.tmp/ui-polish-final/`.
 
+## Rà soát bổ sung các luồng dùng chung
+
+- Danh sách lựa chọn mở trong hộp thoại được gắn vào chính hộp thoại để giữ khả năng nhận focus và tương tác khi trình duyệt khóa phần nền.
+- Nút Danh sách trên phiếu chấm xác nhận trước khi điều hướng nếu bản sửa chưa lưu.
+
+- Menu mobile chuyển focus đến nút đóng khi mở. Nội dung phía sau tạm ngừng tương tác. Escape, nút đóng và nhấp nền trả focus về nút mở menu.
+- Phiếu chấm tuần tự hóa các yêu cầu lưu. Phản hồi của bản nháp cũ chỉ cập nhật trạng thái “Đã lưu” khi phiên bản đó vẫn là bản mới nhất. Bản sửa trong lúc chờ lưu được lên lịch lưu tiếp. Trình duyệt cảnh báo khi tải lại hoặc đóng trang có thay đổi chưa lưu.
+- Hai thay đổi trên được xác minh bằng mã và TypeScript. Ca mạng chậm, thứ tự Tab trên thiết bị, ma trận hộp thoại và camera/GPS trên điện thoại thật vẫn cần kiểm tra trực tiếp.
+
+## Đối chiếu giao diện sáng và tối
+
+- Đối chiếu ảnh ở 390 px cho Đăng nhập, Phiếu chấm đã nộp, Chi tiết sự kiện đang mở và Check-in công khai. Ảnh dùng dữ liệu QA và thiết lập giao diện của ứng dụng. Mỗi màn có một ảnh cho mỗi chế độ.
+- Chữ trắng trên nút đăng nhập ở chế độ tối có tương phản 2,70:1. Sau khi dùng chung màu nút chính, tỷ lệ là 4,84:1 ở trạng thái thường và 6,50:1 khi rê chuột. Đây là phép tính cho cặp màu cụ thể của nút.
+- Thanh điều hướng và khung phiếu chấm dùng màu viền theo giao diện tối để tránh đường viền sáng gắt.
+- Các trạng thái lỗi, rỗng, đang tải và các hộp thoại của những màn còn lại vẫn cần chạy qua cả hai chế độ. Kiểm tra này chưa bao phủ toàn bộ WCAG.
+
 ## Thứ tự xử lý và tiêu chí chốt
 
 1. **P1 trước:** phiếu chấm khi mở bàn phím, bảng Kết quả/Phiếu chấm/Thí sinh ở màn hẹp, dialog sự kiện/CSV, đăng nhập ở 768px.
