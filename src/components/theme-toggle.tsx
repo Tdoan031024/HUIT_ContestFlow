@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Icon } from '@/components/icons';
 
 export function ThemeToggle({ className = '' }: { className?: string }) {
   const [dark, setDark] = useState(false);
@@ -25,7 +26,7 @@ export function ThemeToggle({ className = '' }: { className?: string }) {
       onClick={toggleTheme}
       title={dark ? 'Giao diện tối' : 'Giao diện sáng'}
     >
-      <span aria-hidden="true">{dark ? '☀' : '☾'}</span>
+      <Icon name={dark ? 'sun' : 'moon'} />
     </button>
   );
 }

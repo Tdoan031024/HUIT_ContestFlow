@@ -1,8 +1,11 @@
 import type { ReactNode, SVGProps } from 'react';
 
-export type IconName = 'home' | 'trophy' | 'clipboard' | 'chart' | 'users' | 'calendar' | 'check' | 'alert' | 'arrow' | 'arrow-left' | 'arrow-up' | 'arrow-down' | 'chevron-down' | 'logout' | 'plus' | 'search' | 'clock' | 'menu' | 'close' | 'help' | 'grip' | 'copy' | 'trash';
+export type IconName = 'home' | 'trophy' | 'clipboard' | 'chart' | 'users' | 'calendar' | 'check' | 'alert' | 'arrow' | 'arrow-left' | 'arrow-up' | 'arrow-down' | 'chevron-down' | 'logout' | 'plus' | 'search' | 'clock' | 'menu' | 'close' | 'help' | 'grip' | 'copy' | 'trash' | 'sun' | 'moon' | 'map-pin';
 
 const paths: Record<IconName, ReactNode> = {
+  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5" /></>,
+  moon: <path d="M20 15A8.5 8.5 0 0 1 9 4a8.5 8.5 0 1 0 11 11Z" />,
+  'map-pin': <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
   trophy: <><path d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4" /></>,
   clipboard: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4.5h6a1.5 1.5 0 0 0-3-1 1.5 1.5 0 0 0-3 1ZM8 10h8m-8 4h8m-8 4h5" /></>,

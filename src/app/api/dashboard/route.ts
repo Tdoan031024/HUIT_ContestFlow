@@ -99,7 +99,7 @@ export async function GET() {
     });
   }
 
-  const [rounds, submittedGroups, judgeAssignments, activities] = await Promise.all([
+  const [rounds, judgeAssignments, activities] = await Promise.all([
     prisma.competitionRound.findMany({
       where: { competitionId: { in: allCompetitionIds }, sequence: 1 },
       select: {
@@ -112,7 +112,6 @@ export async function GET() {
         snapshots: { orderBy: { version: 'desc' }, take: 1, select: { version: true, published: true } },
       },
     }),
-    allCompetitionIds.length ? prisma.scoreSheet.groupBy({ by: ['competitionId'], where: { competitionId: { in: allCompetitionIds }, status: 'SUBMITTED', entry: { status: 'ACTIVE' } }, _count: { _all: true } }) : Promise.resolve([]),
     allCompetitionIds.length ? prisma.judgeAssignment.findMany({ where: { competitionId: { in: allCompetitionIds }, user: { systemRole: 'JUDGE', isActive: true } }, distinct: ['userId'], select: { userId: true } }) : Promise.resolve([]),
     allCompetitionIds.length ? prisma.auditEvent.findMany({
       where: { competitionId: { in: allCompetitionIds } }, orderBy: { createdAt: 'desc' }, take: 6,
@@ -120,21 +119,13 @@ export async function GET() {
     }) : Promise.resolve([]),
   ]);
 
-  const submittedByCompetition = new Map(submittedGroups.map((item) => [item.competitionId, item._count._all]));
   const roundByCompetition = new Map<string, typeof rounds>();
-  for (const round of rounds) {
-    const items = roundByCompetition.get(round.competitionId) ?? [];
-    items.push(round);
-    roundByCompetition.set(round.competitionId, items);
-  }
   const progressByCompetition = new Map<string, Progress>();
-  for (const [competitionId, items] of roundByCompetition) {
-    const expected = items.reduce((sum, round) => sum + round.entries.length * round.requiredJudgeCount, 0);
-    progressByCompetition.set(competitionId, progress(submittedByCompetition.get(competitionId) ?? 0, expected));
-  }
-
   const actionItems: { id: string; kind: string; title: string; detail: string; href: string }[] = [];
   for (const round of rounds) {
+    const competitionRounds = roundByCompetition.get(round.competitionId) ?? [];
+    competitionRounds.push(round);
+    roundByCompetition.set(round.competitionId, competitionRounds);
     const competition = allCompetitions.find((item) => item.id === round.competitionId);
     if (!competition) continue;
     const href = `/competitions/${round.competitionId}/scores`;
@@ -145,13 +136,19 @@ export async function GET() {
       return assigned.size < round.requiredJudgeCount;
     });
     if (missingCoverage.length) actionItems.push({ id: `${round.id}-coverage`, kind: 'attention', title: `Thiếu phân công giám khảo`, detail: `${competition.name} · ${missingCoverage.length} thí sinh chưa đủ người chấm`, href: `/competitions/${round.competitionId}/judges` });
-    const submitted = round.scoreSheets.length;
+    const submittedByEntry = new Map<string, number>();
+    for (const sheet of round.scoreSheets) {
+      submittedByEntry.set(sheet.entryId, (submittedByEntry.get(sheet.entryId) ?? 0) + 1);
+    }
+    const submitted = round.entries.reduce((sum, entry) => sum + Math.min(submittedByEntry.get(entry.id) ?? 0, round.requiredJudgeCount), 0);
     const expected = round.entries.length * round.requiredJudgeCount;
+    const previous = progressByCompetition.get(round.competitionId);
+    progressByCompetition.set(round.competitionId, progress((previous?.submitted ?? 0) + submitted, (previous?.expected ?? 0) + expected));
     if (round.status === 'COMPLETED' && submitted < expected) actionItems.push({ id: `${round.id}-scores`, kind: 'attention', title: `Còn thiếu phiếu chấm`, detail: `${competition.name} · ${submitted}/${expected} phiếu`, href: `/competitions/${round.competitionId}/scores` });
     if (round.status === 'COMPLETED' && round.snapshots[0] && !round.snapshots[0].published) actionItems.push({ id: `${round.id}-publish`, kind: 'publish', title: `Kết quả chờ công bố`, detail: `${competition.name} · phiên bản ${round.snapshots[0].version}`, href: `/competitions/${round.competitionId}/results` });
   }
-  const totalExpected = rounds.reduce((sum, round) => sum + round.entries.length * round.requiredJudgeCount, 0);
-  const submittedScores = submittedGroups.reduce((sum, item) => sum + item._count._all, 0);
+  const totalExpected = [...progressByCompetition.values()].reduce((sum, item) => sum + item.expected, 0);
+  const submittedScores = [...progressByCompetition.values()].reduce((sum, item) => sum + item.submitted, 0);
   return Response.json({
     systemRole: user.systemRole,
     stats: { competitionCount, contestantCount, judgeCount: judgeAssignments.length, ...progress(submittedScores, totalExpected), submittedScores, expectedScores: totalExpected },

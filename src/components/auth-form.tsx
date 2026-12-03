@@ -8,6 +8,7 @@ import Image from 'next/image';
 import { useState, type FormEvent } from 'react';
 import { Notice } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Icon } from '@/components/icons';
 
 export function AuthForm() {
   const router = useRouter();
@@ -41,7 +42,6 @@ export function AuthForm() {
 
   return (
     <main className="auth-page">
-      <ThemeToggle className="auth-theme-toggle" />
       <div className="auth-shell">
         <section className="auth-brand-panel" aria-label="Giới thiệu HUIT ContestFlow">
           <div className="auth-brand" aria-label="HUIT ContestFlow">
@@ -63,8 +63,13 @@ export function AuthForm() {
 
         <section className="auth-form-panel">
           <div className="auth-card">
-            <div className="auth-step-label">Chào mừng trở lại</div>
-            <h2>Đăng nhập</h2>
+            <div className="auth-login-header">
+              <div>
+                <div className="auth-step-label">Chào mừng trở lại</div>
+                <h2>Đăng nhập</h2>
+              </div>
+              <ThemeToggle />
+            </div>
             <p className="auth-description">Dành cho Admin và Giám khảo.</p>
             {error && <Notice tone="error">{error}</Notice>}
             <form className="auth-form" onSubmit={submit}>
@@ -72,7 +77,7 @@ export function AuthForm() {
               <div className="auth-field"><label htmlFor="auth-password">Mật khẩu</label><div className="auth-input-wrap"><AuthIcon name="lock" /><input id="auth-password" name="password" type={showPassword ? 'text' : 'password'} required maxLength={128} autoComplete="current-password" placeholder="Nhập mật khẩu" /><button className="password-toggle" type="button" aria-pressed={showPassword} aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? 'Ẩn' : 'Hiện'}</button></div></div>
               <div className="auth-remember-row"><label className="auth-remember"><input name="rememberMe" type="checkbox" /><span>Giữ đăng nhập trong 30 ngày</span></label><Link className="auth-recovery-link" href="/forgot-password" onClick={() => { const account = identifier.trim(); if (account) sessionStorage.setItem('hcf-recovery-identifier', account); else sessionStorage.removeItem('hcf-recovery-identifier'); }}>Lấy lại mật khẩu</Link></div>
               <div className="auth-form-hint"><span className="auth-hint-dot" /> Tài khoản Giám khảo do Ban tổ chức cấp.</div>
-              <button className="auth-submit" type="submit" disabled={busy}><span>{busy ? 'Đang xử lý…' : 'Đăng nhập'}</span><span className="auth-submit-arrow">→</span></button>
+              <button className="auth-submit" type="submit" disabled={busy}><span>{busy ? 'Đang xử lý…' : 'Đăng nhập'}</span><Icon name="arrow" size={17} /></button>
             </form>
           </div>
           <footer className="auth-panel-footer"><a href="https://huitmedia.edu.vn" target="_blank" rel="noreferrer" aria-label="HUIT Media"><Image src="/brand/huit-media-logo.png" width={676} height={187} sizes="108px" alt="HUIT Media" /></a></footer>

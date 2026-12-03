@@ -271,7 +271,7 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
   return <>
     <PageHeader className="score-page-heading" title="Chấm điểm" action={<Link className="button secondary-button score-back-button" href={competitionId ? `/judge?competitionId=${encodeURIComponent(competitionId)}` : '/judge'} aria-label="Quay lại danh sách chấm thi" title="Quay lại danh sách chấm thi"><Icon name="arrow-left" size={18} /><span className="score-back-label">Danh sách</span></Link>} />
     {error && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
-    {payload.scoreSheet?.locked && <Notice tone="warning">Snapshot kết quả đã khóa. Bản nháp được giữ nguyên ở chế độ chỉ đọc; liên hệ Admin nếu cần mở lại và tạo phiên bản kết quả mới.</Notice>}
+    {payload.scoreSheet?.locked && <Notice tone="warning">Kết quả đã khóa. {payload.scoreSheet.status === 'SUBMITTED' ? 'Bạn đang xem phiếu đã nộp.' : 'Bạn đang xem bản nháp đã khóa.'} Liên hệ Ban tổ chức nếu cần mở lại phiếu.</Notice>}
     {payload.round.status === 'COMPLETED' && !readOnly && <Notice tone="warning">Cuộc thi đã kết thúc. Bạn có thể hoàn tất bản nháp đã tạo; để tiếp tục chấm, hãy liên hệ Admin mở lại phiếu.</Notice>}
     <div className="score-workspace">
       <aside className="score-context-panel" aria-label="Thông tin lượt chấm">
@@ -279,7 +279,7 @@ export function JudgeScoreForm({ entryId }: { entryId: string }) {
         <h2>{payload.entry.displayName}</h2>
         <p>{payload.round.anonymous ? 'Thông tin thí sinh đang được ẩn.' : payload.entry.title || payload.entry.organization || 'Chấm theo bộ tiêu chí của cuộc thi.'}</p>
         <div className="score-context-divider" />
-        <dl className="score-context-details"><div><dt>Bộ tiêu chí</dt><dd>{payload.rubric.name} · v{payload.rubric.version}</dd></div><div><dt>Trạng thái</dt><dd>{readOnly ? 'Đã nộp, chỉ xem' : 'Có thể chấm'}</dd></div></dl>
+        <dl className="score-context-details"><div><dt>Bộ tiêu chí</dt><dd>{payload.rubric.name} · v{payload.rubric.version}</dd></div><div><dt>Trạng thái</dt><dd>{payload.scoreSheet?.status === 'SUBMITTED' ? 'Đã nộp, chỉ xem' : readOnly ? 'Bản nháp đã khóa' : 'Có thể chấm'}</dd></div></dl>
         <div className="score-context-progress"><div><span>Tiến độ chấm</span><strong>{completedCriteria}/{payload.rubric.criteria.length} tiêu chí</strong></div><div className="judge-progress-track" role="progressbar" aria-label="Tiêu chí đã hoàn thành" aria-valuemin={0} aria-valuemax={payload.rubric.criteria.length} aria-valuenow={completedCriteria}><i style={{ width: `${payload.rubric.criteria.length ? completedCriteria / payload.rubric.criteria.length * 100 : 0}%` }} /></div></div>
         <p className="score-anonymity-note">{payload.round.anonymous ? 'Cuộc thi đang áp dụng chế độ chấm ẩn danh.' : 'Thông tin thí sinh hiển thị theo cài đặt cuộc thi.'}</p>
       </aside>

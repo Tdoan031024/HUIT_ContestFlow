@@ -7,10 +7,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Notice } from '@/components/ui';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { Icon } from '@/components/icons';
 
 export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
   const [identifier, setIdentifier] = useState('');
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [message, setMessage] = useState('');
@@ -37,7 +38,7 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
     try {
       const response = await fetch(`/api/auth/${mode === 'request' ? 'forgot-password' : 'reset-password'}`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(mode === 'request' ? { identifier } : { token, password }),
+        body: JSON.stringify(mode === 'request' ? { identifier: identifier.trim() } : { token, password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Chưa thể thực hiện yêu cầu. Vui lòng thử lại.');
@@ -56,12 +57,15 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
   }
 
   const heading = mode === 'request' ? 'Khôi phục mật khẩu' : 'Tạo mật khẩu mới';
+  const validTokenFormat = token !== null && token.length >= 32 && token.length <= 256;
 
   return (
     <main className="auth-page auth-recovery-page">
-      <ThemeToggle className="auth-theme-toggle" />
       <section className="auth-recovery-card" aria-labelledby="recovery-heading">
-        <Link className="auth-recovery-back" href="/login">← <span>Quay lại đăng nhập</span></Link>
+        <div className="auth-recovery-header">
+          <Link className="auth-recovery-back" href="/login"><Icon name="arrow-left" size={16} /> <span>Quay lại đăng nhập</span></Link>
+          <ThemeToggle />
+        </div>
         <Image className="auth-recovery-logo" src="/brand/huit-media-logo.png" width={676} height={187} alt="HUIT Media" priority />
         <div className="auth-step-label">HUIT ContestFlow</div>
         <h1 id="recovery-heading">{heading}</h1>
@@ -73,20 +77,21 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
         {error && <Notice tone="error">{error}</Notice>}
         {message && <Notice tone="success">{message}</Notice>}
 
-        {!(mode === 'request' && message) && !(mode === 'reset' && message) && (
+        {!message && (mode === 'request' || validTokenFormat) && (
           <form className="auth-recovery-form" onSubmit={submit}>
             {mode === 'request' ? (
-              identifier ? <div className="auth-recovery-account"><span>Tài khoản</span><strong>{identifier}</strong></div> : <Notice tone="info">Hãy nhập tên đăng nhập hoặc email tại trang Đăng nhập trước khi yêu cầu khôi phục.</Notice>
+              <label className="auth-field"><span>Tên đăng nhập hoặc email</span><input className="auth-recovery-input" name="identifier" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={255} required value={identifier} onChange={(event) => setIdentifier(event.target.value)} /></label>
             ) : (
               <>
-                {!token && <Notice tone="error">Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Hãy yêu cầu liên kết mới.</Notice>}
-                <label className="auth-field"><span>Mật khẩu mới</span><input className="auth-recovery-input" type="password" autoComplete="new-password" minLength={8} maxLength={128} required disabled={!token} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Ít nhất 8 ký tự" /></label>
-                <label className="auth-field"><span>Nhập lại mật khẩu</span><input className="auth-recovery-input" type="password" autoComplete="new-password" minLength={8} maxLength={128} required disabled={!token} value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="Nhập lại mật khẩu mới" /></label>
+                <label className="auth-field"><span>Mật khẩu mới</span><input className="auth-recovery-input" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Ít nhất 8 ký tự" /></label>
+                <label className="auth-field"><span>Nhập lại mật khẩu</span><input className="auth-recovery-input" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={confirmation} onChange={(event) => setConfirmation(event.target.value)} placeholder="Nhập lại mật khẩu mới" /></label>
               </>
             )}
-            <button className="auth-submit" type="submit" disabled={busy || (mode === 'request' && !identifier) || (mode === 'reset' && !token)}><span>{busy ? 'Đang xử lý…' : mode === 'request' ? 'Gửi liên kết khôi phục' : 'Cập nhật mật khẩu'}</span><span className="auth-submit-arrow" aria-hidden="true">→</span></button>
+            <button className="auth-submit" type="submit" disabled={busy || (mode === 'request' && !identifier.trim())}><span>{busy ? 'Đang xử lý…' : mode === 'request' ? 'Gửi liên kết khôi phục' : 'Cập nhật mật khẩu'}</span><Icon name="arrow" size={17} /></button>
           </form>
         )}
+        {mode === 'reset' && token !== null && !validTokenFormat && <Notice tone="error">Liên kết đặt lại mật khẩu không hợp lệ.</Notice>}
+        {mode === 'reset' && !message && token !== null && (!validTokenFormat || error) && <Link className="button secondary-button auth-recovery-login" href="/forgot-password">Yêu cầu liên kết mới</Link>}
         {mode === 'request' && message && <p className="auth-recovery-footnote">Nếu chưa thấy email sau vài phút, hãy kiểm tra thư mục thư rác hoặc liên hệ Ban tổ chức.</p>}
         {mode === 'request' && sentTo && <div className="auth-recovery-destination"><span>Email nhận hướng dẫn</span><strong>{sentTo}</strong></div>}
         {mode === 'reset' && message && <Link className="button primary-button auth-recovery-login" href="/login">Đăng nhập</Link>}

@@ -242,6 +242,8 @@ try {
     @{ criterionId = $criteria[2].id; score = 7; comment = 'Valuable' }
   )
   Invoke-Api -Path "/api/scores/$entryId" -Method PUT -Session $judgeBSession -Body @{ details = $detailsB; submit = $true } | Out-Null
+  $dashboardWithExtraScore = Invoke-Api -Path '/api/dashboard' -Session $adminSession
+  Assert-True ($dashboardWithExtraScore.stats.submittedScores -eq 1 -and $dashboardWithExtraScore.stats.expectedScores -eq 2 -and $dashboardWithExtraScore.stats.percent -eq 50) 'An extra score for one entry cannot cover a missing score for another entry.'
   $beforeFinish = Get-LiveSession -CompetitionId $competitionId -Session $adminSession
   Invoke-Api -Path "/api/competitions/$competitionId/session" -Method POST -Session $adminSession -Body @{ action = 'finish'; expectedVersion = $beforeFinish.version } | Out-Null
   $afterRoundFinish = (Invoke-Api -Path "/api/competitions/$competitionId" -Session $adminSession).competition
