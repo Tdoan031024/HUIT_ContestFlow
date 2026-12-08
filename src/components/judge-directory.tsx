@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeVietnameseSearch } from '@/lib/search-text';
 import { userErrorMessage } from '@/lib/user-error';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -131,8 +132,8 @@ export function JudgeDirectory() {
   }
 
   const filteredJudges = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('vi');
-    return (judges ?? []).filter((judge) => !normalized || [judge.fullName, judge.username, judge.email].some((value) => value?.toLocaleLowerCase('vi').includes(normalized)));
+    const normalized = normalizeVietnameseSearch(query.trim());
+    return (judges ?? []).filter((judge) => !normalized || [judge.fullName, judge.username, judge.email].some((value) => value && normalizeVietnameseSearch(value).includes(normalized)));
   }, [judges, query]);
 
   return <div className="page-section judge-directory-page">
@@ -145,12 +146,12 @@ export function JudgeDirectory() {
           {filteredJudges.map((judge) => <article className="judge-directory-item" key={judge.id}>
             <div className="judge-directory-avatar" aria-hidden="true">{judge.fullName.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('')}</div>
             <div className="judge-directory-copy"><strong>{judge.fullName}</strong><span>{judge.email ?? judge.username ?? 'Chưa có thông tin đăng nhập'}</span></div>
-            <div className="judge-directory-tools"><StatusPill value={judge.isActive ? 'ACTIVE' : 'LOCKED'} /><details className="judge-directory-menu" onKeyDown={(event) => {
+            <div className="judge-directory-tools"><StatusPill value={judge.isActive ? 'ACTIVE' : 'LOCKED'} /><details name="judge-account-actions" className="judge-directory-menu" onKeyDown={(event) => {
       if (event.key !== 'Escape' || !event.currentTarget.open) return;
       event.preventDefault();
       event.currentTarget.open = false;
       event.currentTarget.querySelector('summary')?.focus();
-    }}><summary aria-label={`Thao tác với ${judge.fullName}`} title="Thao tác">⋯</summary><div className="judge-directory-menu-popover"><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void viewJudge(judge); }}>Xem chi tiết</button><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setEditError(''); setEditingJudge(judge); }}>Sửa tài khoản</button><span className="judge-directory-menu-divider" /><button className={judge._count.assignments || judge._count.scoreSheets || judge._count.memberships ? '' : 'is-danger'} type="button" disabled={busy} onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void changeJudgeAvailability(judge); }}>{judge._count.assignments || judge._count.scoreSheets || judge._count.memberships ? judge.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại' : 'Xóa tài khoản'}</button></div></details></div>
+    }}><summary aria-label={`Thao tác với ${judge.fullName}`} title="Thao tác">⋯</summary><div className="judge-directory-menu-popover"><button type="button" onClick={(event) => { const menu = event.currentTarget.closest('details'); menu?.querySelector('summary')?.focus(); menu?.removeAttribute('open'); void viewJudge(judge); }}>Xem chi tiết</button><button type="button" onClick={(event) => { const menu = event.currentTarget.closest('details'); menu?.querySelector('summary')?.focus(); menu?.removeAttribute('open'); setEditError(''); setEditingJudge(judge); }}>Sửa tài khoản</button><span className="judge-directory-menu-divider" /><button className={judge._count.assignments || judge._count.scoreSheets || judge._count.memberships ? '' : 'is-danger'} type="button" disabled={busy} onClick={(event) => { const menu = event.currentTarget.closest('details'); menu?.querySelector('summary')?.focus(); menu?.removeAttribute('open'); void changeJudgeAvailability(judge); }}>{judge._count.assignments || judge._count.scoreSheets || judge._count.memberships ? judge.isActive ? 'Ngừng hoạt động' : 'Kích hoạt lại' : 'Xóa tài khoản'}</button></div></details></div>
             <small>{judge._count.assignments} lượt phân công</small>
           </article>)}
         </div> : <EmptyState title={query ? 'Không tìm thấy giám khảo' : 'Chưa có tài khoản giám khảo'} description={query ? 'Thử tên hoặc thông tin đăng nhập khác.' : 'Thêm tài khoản giám khảo để có thể phân công vào cuộc thi.'} action={!query ? <button className="button secondary-button" type="button" onClick={() => { setCreateError(''); setShowCreate(true); }}>＋ Thêm giám khảo</button> : undefined} />}

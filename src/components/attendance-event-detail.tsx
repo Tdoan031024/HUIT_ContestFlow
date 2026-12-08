@@ -2,6 +2,7 @@
 
 import { userErrorMessage } from '@/lib/user-error';
 
+import { attendanceInputTime, attendanceTimeToIso } from '@/lib/attendance-time';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import Link from 'next/link';
@@ -33,11 +34,6 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 }
 
-function localInput(value: string) {
-  const date = new Date(new Date(value).getTime() - new Date(value).getTimezoneOffset() * 60_000);
-  return date.toISOString().slice(0, 16);
-}
-
 async function readError(response: Response) {
   const body = await response.json().catch(() => ({}));
   return body.error || 'Có lỗi xảy ra.';
@@ -56,6 +52,13 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const moreActionsTrigger = useRef<HTMLButtonElement>(null);
+  function dismissMoreActions(event: { key: string; preventDefault: () => void }) {
+    if (event.key !== 'Escape' || !moreActionsOpen) return;
+    event.preventDefault();
+    setMoreActionsOpen(false);
+    moreActionsTrigger.current?.focus();
+  }
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editError, setEditError] = useState('');
@@ -154,8 +157,8 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
     const customFields = parseCustomFields(String(form.get('customFieldLabels') ?? ''));
     const data = {
       name: String(form.get('name') ?? ''), description: String(form.get('description') ?? ''), venue: String(form.get('venue') ?? ''),
-      eventStartsAt: new Date(String(form.get('eventStartsAt'))).toISOString(), eventEndsAt: new Date(String(form.get('eventEndsAt'))).toISOString(),
-      checkInStartsAt: new Date(String(form.get('eventStartsAt'))).toISOString(), checkInEndsAt: new Date(String(form.get('eventEndsAt'))).toISOString(),
+      eventStartsAt: attendanceTimeToIso(form.get('eventStartsAt')), eventEndsAt: attendanceTimeToIso(form.get('eventEndsAt')),
+      checkInStartsAt: attendanceTimeToIso(form.get('eventStartsAt')), checkInEndsAt: attendanceTimeToIso(form.get('eventEndsAt')),
       latitude: latitude ? Number(latitude) : null, longitude: longitude ? Number(longitude) : null,
       geofenceRadiusMeters: Number(form.get('geofenceRadiusMeters')), locationRequired: form.get('locationRequired') === 'on',
       photoRequired: form.get('photoRequired') === 'on', expectedAttendees: Number(form.get('expectedAttendees')),
@@ -231,13 +234,13 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
           {(event.status === 'DRAFT' || event.status === 'CLOSED') && (
             <button className="button secondary-button small-button" type="button" disabled={busy} onClick={() => { setEditError(''); setEditOpen(true); }}>Sửa sự kiện</button>
           )}
-          <button className="button secondary-button small-button attendance-more-toggle" type="button" aria-expanded={moreActionsOpen} aria-controls="attendance-more-actions" onClick={() => setMoreActionsOpen((open) => !open)}>
+          <button ref={moreActionsTrigger} onKeyDown={dismissMoreActions} className="button secondary-button small-button attendance-more-toggle" type="button" aria-expanded={moreActionsOpen} aria-controls="attendance-more-actions" onClick={() => setMoreActionsOpen((open) => !open)}>
             Thao tác khác <Icon name="chevron-down" size={16} />
           </button>
         </div>
       </div>
       {event.status === 'OPEN' && <p className="attendance-edit-hint">Đóng điểm danh trước khi sửa sự kiện. Sau khi lưu, bạn có thể mở lại.</p>}
-      <div id="attendance-more-actions" className="attendance-more-actions" hidden={!moreActionsOpen}>
+      <div id="attendance-more-actions" onKeyDown={dismissMoreActions} className="attendance-more-actions" hidden={!moreActionsOpen}>
         {event.status !== 'ARCHIVED' && <div className="attendance-secondary-actions">
           {event.status === 'CLOSED' && <button className="button secondary-button small-button" type="button" disabled={busy} onClick={() => void changeStatus('COMPLETE')}>Hoàn tất sự kiện</button>}
           {event.status !== 'OPEN' && <button className="button secondary-button small-button" type="button" disabled={busy} onClick={() => void changeStatus('ARCHIVE')}>Lưu trữ</button>}
@@ -303,7 +306,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         <label className="field-label">Tên sự kiện<input className="field-input" name="name" defaultValue={event.name} required maxLength={180} /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" name="description" defaultValue={event.description ?? ''} rows={2} maxLength={5000} /></label>
         <label className="field-label">Địa điểm<input className="field-input" name="venue" defaultValue={event.venue} required maxLength={240} /></label>
-        <div className="attendance-form-pair"><label className="field-label">Sự kiện bắt đầu<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={localInput(event.eventStartsAt)} required /></label><label className="field-label">Sự kiện kết thúc<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={localInput(event.eventEndsAt)} required /></label></div>
+        <div className="attendance-form-pair"><label className="field-label">Bắt đầu (giờ Việt Nam) *<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={attendanceInputTime(event.eventStartsAt)} required /></label><label className="field-label">Kết thúc (giờ Việt Nam) *<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={attendanceInputTime(event.eventEndsAt)} required /></label></div>
         {editOpen && <AttendanceLocationPicker latitude={event.latitude} longitude={event.longitude} radius={event.geofenceRadiusMeters} required={event.locationRequired} />}
         <label className="field-label">Số người dự kiến<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue={event.expectedAttendees} required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt song song<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue={event.maxActiveCheckins} required /></label><label className="field-label">Giới hạn hàng đợi<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue={event.maxQueueSize} required /></label></div>
@@ -318,7 +321,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         <label className="field-label">Họ và tên<input className="field-input" name="fullName" required minLength={2} maxLength={180} /></label>
         <div className="attendance-form-pair"><label className="field-label">Mã sinh viên<input className="field-input" name="studentId" maxLength={80} /></label><label className="field-label">Email<input className="field-input" name="email" type="email" maxLength={255} /></label></div>
         <label className="field-label">Lớp / đơn vị<input className="field-input" name="organization" maxLength={180} /></label>
-        <label className="field-label">Lý do ngoại lệ<textarea className="field-textarea" name="reason" rows={3} minLength={8} maxLength={1000} required /></label>
+        <label className="field-label">Lý do ngoại lệ<textarea className="field-textarea" name="reason" rows={3} minLength={8} maxLength={1000} required aria-describedby="manual-check-in-reason-help" /><span className="field-help" id="manual-check-in-reason-help">Nhập từ 8 đến 1.000 ký tự.</span></label>
         {manualError && <Notice tone="error">{manualError}</Notice>}
         <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setManualOpen(false)}>Hủy</button><button className="button primary-button" type="submit">Ghi nhận</button></div>
       </form>

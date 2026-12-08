@@ -2,6 +2,7 @@
 
 import { userErrorMessage } from '@/lib/user-error';
 
+import { attendanceTimeToIso, defaultAttendanceInputTime } from '@/lib/attendance-time';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import Link from 'next/link';
@@ -39,21 +40,9 @@ function dateTime(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 }
 
-function toIso(value: FormDataEntryValue | null) {
-  return new Date(String(value ?? '')).toISOString();
-}
-
 async function responseError(response: Response) {
   const body = await response.json().catch(() => ({}));
   return typeof body.error === 'string' ? body.error : 'Không thể hoàn tất thao tác.';
-}
-
-function localDateTime(daysAhead: number, hour: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + daysAhead);
-  date.setHours(hour, 0, 0, 0);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
 }
 
 export function AttendanceWorkspace() {
@@ -112,8 +101,8 @@ export function AttendanceWorkspace() {
     const customFields = parseCustomFields(String(formData.get('customFieldLabels') ?? ''));
     const body = {
       name: String(formData.get('name') ?? ''), description: String(formData.get('description') ?? ''), venue: String(formData.get('venue') ?? ''),
-      eventStartsAt: toIso(formData.get('eventStartsAt')), eventEndsAt: toIso(formData.get('eventEndsAt')),
-      checkInStartsAt: toIso(formData.get('eventStartsAt')), checkInEndsAt: toIso(formData.get('eventEndsAt')),
+      eventStartsAt: attendanceTimeToIso(formData.get('eventStartsAt')), eventEndsAt: attendanceTimeToIso(formData.get('eventEndsAt')),
+      checkInStartsAt: attendanceTimeToIso(formData.get('eventStartsAt')), checkInEndsAt: attendanceTimeToIso(formData.get('eventEndsAt')),
       latitude: latitude ? Number(latitude) : null, longitude: longitude ? Number(longitude) : null,
       geofenceRadiusMeters: Number(formData.get('geofenceRadiusMeters') || 150), locationRequired,
       photoRequired: formData.get('photoRequired') === 'on', expectedAttendees: Number(formData.get('expectedAttendees') || 0),
@@ -199,14 +188,13 @@ export function AttendanceWorkspace() {
         <label className="field-label">Tên sự kiện *<input className="field-input" name="name" placeholder="Ví dụ: Hội thảo chuyên đề" maxLength={180} required /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" name="description" rows={2} maxLength={5000} placeholder="Thông tin hiển thị cho người tham gia" /></label>
         <label className="field-label">Địa điểm *<input className="field-input" name="venue" placeholder="Tòa nhà, phòng hoặc khu vực" maxLength={240} required /></label>
-        <div className="attendance-form-pair"><label className="field-label">Sự kiện bắt đầu *<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={localDateTime(1, 9)} required /></label><label className="field-label">Sự kiện kết thúc *<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={localDateTime(1, 17)} required /></label></div>
+        <div className="attendance-form-pair"><label className="field-label">Bắt đầu (giờ Việt Nam) *<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={defaultAttendanceInputTime(1, 9)} required /></label><label className="field-label">Kết thúc (giờ Việt Nam) *<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={defaultAttendanceInputTime(1, 17)} required /></label></div>
         <AttendanceLocationPicker active={showCreate} />
         <label className="field-label">Số người dự kiến *<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue="120" required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt xử lý song song *<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue="30" required /></label><label className="field-label">Giới hạn hàng đợi *<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue="5000" required /></label></div>
         <label className="field-label">Trường thông tin bổ sung <span className="field-help">Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} maxLength={1200} placeholder={'Lớp | text | required\nEmail liên hệ | email | optional'} /></label>
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked /> Ảnh chụp trực tiếp</label></div>
         {formError && <Notice tone="error">{formError}</Notice>}
-        <p className="attendance-form-note">Lưu ý: xác minh GPS giúp kiểm tra khoảng cách nhưng không ngăn giả mạo vị trí tuyệt đối.</p>
         <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setShowCreate(false)}>Hủy</button><button className="button primary-button" type="submit">Tạo bản nháp</button></div>
       </form>
     </Dialog>

@@ -2,10 +2,10 @@
 
 import { userErrorMessage } from '@/lib/user-error';
 
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { AppSelect } from '@/components/app-select';
 import { Icon } from '@/components/icons';
-import { Notice, SectionCard } from '@/components/ui';
+import { Loading, Notice, SectionCard } from '@/components/ui';
 import { useAlertNotification } from '@/components/notification-provider';
 
 type Type = 'NUMERIC' | 'RATING' | 'PASS_FAIL' | 'CHECKLIST' | 'BONUS_PENALTY';
@@ -36,6 +36,10 @@ function newCriterion(): Criterion {
 }
 
 export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Props) {
+  const draftKey = `contestflow:rubric-draft:${id}`;
+  const configHistory = useRef(new Map<string, Partial<Record<Type, Pick<Criterion, 'config' | 'weight'>>>>());
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [criteria, setCriteria] = useState<Criterion[]>([]);
   const [version, setVersion] = useState<number | null>(null);
   const [status, setStatus] = useState<'DRAFT' | 'PUBLISHED' | 'ARCHIVED' | null>(null);
@@ -47,31 +51,54 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
 
   useEffect(() => {
     let mounted = true;
+    setSavedFingerprint(null);
+    setLoadError('');
+    configHistory.current.clear();
     fetch(`/api/competitions/${id}/rubric`, { cache: 'no-store' }).then(async (response) => {
       const data = await readApiResponse(response, 'load');
       const versions = (data.rubrics ?? []).flatMap((rubric: any) => rubric.versions ?? []);
       const selected = versions.find((item: any) => item.id === data.activeRubricVersionId)
         ?? versions.find((item: any) => item.status === 'DRAFT')
         ?? versions[0];
-      if (!mounted || !selected) return;
-      const nextCriteria: Criterion[] = (selected.criteria ?? []).map((item: any) => ({
+      if (!mounted) return;
+      const nextCriteria: Criterion[] = (selected?.criteria ?? []).map((item: any) => ({
         clientKey: `criterion-${item.id}`, name: item.name, description: item.description ?? '', type: item.type ?? 'NUMERIC',
         config: item.config ?? { minimum: Number(item.minimum), maximum: Number(item.maximum), step: Number(item.step) },
         required: item.required ?? true, weight: Number(item.weight ?? 1), commentRequired: item.commentRequired,
       }));
-      setVersion(selected.version); setStatus(selected.status);
-      setCriteria(nextCriteria);
-      setSavedFingerprint(JSON.stringify(nextCriteria));
+      const baseline = JSON.stringify(nextCriteria);
+      let restored = nextCriteria;
+      try {
+        const draft = JSON.parse(window.sessionStorage.getItem(draftKey) ?? 'null');
+        if (draft?.baseline === baseline && Array.isArray(draft.criteria)) restored = draft.criteria;
+      } catch { /* Draft recovery is unavailable if storage is blocked. */ }
+      setVersion(selected?.version ?? null); setStatus(selected?.status ?? null);
+      setCriteria(restored);
+      setSavedFingerprint(baseline);
       setExpanded(null);
     }).catch((reason) => {
-      if (mounted) showAlert({ title: 'Không tải được bộ tiêu chí', description: userErrorMessage(reason, 'Hãy tải lại trang sau ít phút.'), tone: 'error' });
+      if (mounted) setLoadError(userErrorMessage(reason, 'Không tải được bộ tiêu chí.'));
     });
     return () => { mounted = false; };
-  }, [id, showAlert]);
+  }, [id, draftKey, loadAttempt]);
 
   const activeCount = criteria.length;
   const fingerprint = JSON.stringify(criteria);
   const dirty = savedFingerprint !== null && fingerprint !== savedFingerprint;
+  useEffect(() => {
+    if (savedFingerprint === null || locked) return;
+    try {
+      if (dirty) window.sessionStorage.setItem(draftKey, JSON.stringify({ baseline: savedFingerprint, criteria }));
+      else window.sessionStorage.removeItem(draftKey);
+    } catch { /* Editing still works without browser storage. */ }
+  }, [criteria, dirty, draftKey, locked, savedFingerprint]);
+
+  const invalidRange = (item: Criterion) => ['NUMERIC', 'BONUS_PENALTY'].includes(item.type) && (
+    !Number.isFinite(item.config.minimum) || !Number.isFinite(item.config.maximum)
+    || item.config.minimum >= item.config.maximum || !Number.isFinite(item.config.step)
+    || item.config.step < 0.01
+  );
+  const hasInvalidRange = criteria.some(invalidRange);
   const alreadyApplied = status === 'PUBLISHED' && !dirty;
 
   function patchCriterion(key: string, patch: Partial<Criterion>) { setCriteria((items) => items.map((item) => item.clientKey === key ? { ...item, ...patch } : item)); }
@@ -84,7 +111,12 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
       CHECKLIST: { mode: 'POINTS', items: [{ id: crypto.randomUUID(), label: 'Yêu cầu 1', points: 1 }] },
       BONUS_PENALTY: { minimum: -2, maximum: 2, step: 0.5 },
     };
-    patchCriterion(key, { type, config: defaults[type], weight: 1 });
+    const item = criteria.find((candidate) => candidate.clientKey === key);
+    if (!item || item.type === type) return;
+    const history = configHistory.current.get(key) ?? {};
+    history[item.type] = { config: item.config, weight: item.weight };
+    configHistory.current.set(key, history);
+    patchCriterion(key, { type, ...(history[type] ?? { config: defaults[type], weight: 1 }) });
   }
   function moveCriterion(from: number, to: number) {
     if (to < 0 || to >= criteria.length || from === to) return;
@@ -100,7 +132,7 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
   }
 
   async function publish() {
-    if (!criteria.length || locked || hasScores || (status === 'PUBLISHED' && !dirty)) return;
+    if (savedFingerprint === null || hasInvalidRange || !criteria.length || locked || hasScores || (status === 'PUBLISHED' && !dirty)) return;
     setBusy(true);
     try {
       const response = await fetch(`/api/competitions/${id}/rubric`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({
@@ -116,7 +148,11 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
     finally { setBusy(false); }
   }
 
+  if (loadError) return <><Notice tone="error">{loadError}</Notice><button type="button" className="button secondary-button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Tải lại tiêu chí</button></>;
+  if (savedFingerprint === null) return <Loading label="Đang tải tiêu chí chấm…" />;
+
   return <div className="rubric-builder">
+    {dirty && <p className="field-help" role="status">Có thay đổi chưa áp dụng trong bản nháp.</p>}
     {locked && <Notice tone="warning">Tiêu chí đang được sử dụng hoặc kết quả đã khóa. Phiên bản đã công bố được giữ nguyên để bảo toàn dữ liệu chấm.</Notice>}
     <div className="rubric-builder-grid">
       <div className="rubric-builder-main">
@@ -137,7 +173,8 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
       </div>
       <aside className="rubric-builder-side">
         <section className="surface-card rubric-apply-panel">
-          <button type="button" className="button primary-button rubric-publish-button" onClick={() => void publish()} disabled={busy || locked || !criteria.length || hasScores || alreadyApplied}>{alreadyApplied ? 'Đã áp dụng' : busy ? 'Đang áp dụng…' : 'Áp dụng'}</button>
+          {hasInvalidRange && <p className="field-help" role="status">Kiểm tra khoảng điểm và bước điểm trước khi áp dụng.</p>}
+          <button type="button" className="button primary-button rubric-publish-button" onClick={() => void publish()} disabled={busy || locked || hasInvalidRange || !criteria.length || hasScores || alreadyApplied}>{alreadyApplied ? 'Đã áp dụng' : busy ? 'Đang áp dụng…' : 'Áp dụng'}</button>
         </section>
       </aside>
     </div>
@@ -145,7 +182,7 @@ export function RubricBuilder({ id, locked, hasScores, refreshCompetition }: Pro
 }
 
 function TypeFields({ item, locked, patchConfig }: { item: Criterion; locked: boolean; patchConfig: (patch: Record<string, unknown>) => void }) {
-  if (item.type === 'NUMERIC' || item.type === 'BONUS_PENALTY') return <div className="rubric-type-config"><div className="rubric-criterion-range"><label className="field-label">Điểm thấp nhất<input className="field-input" type="number" step="0.01" value={item.config.minimum} onChange={(event) => patchConfig({ minimum: Number(event.target.value) })} disabled={locked} /></label><label className="field-label">Điểm cao nhất<input className="field-input" type="number" step="0.01" value={item.config.maximum} onChange={(event) => patchConfig({ maximum: Number(event.target.value) })} disabled={locked} /></label></div><label className="field-label">Bước điểm<input className="field-input" type="number" min="0.01" step="0.01" value={item.config.step} onChange={(event) => patchConfig({ step: Number(event.target.value) })} disabled={locked} /></label>{item.type === 'BONUS_PENALTY' && <p className="rubric-helper-note">Điểm này được cộng trực tiếp sau điểm nền và giới hạn trong thang tổng kết.</p>}</div>;
+  if (item.type === 'NUMERIC' || item.type === 'BONUS_PENALTY') return <div className="rubric-type-config"><div className="rubric-criterion-range"><label className="field-label">Điểm thấp nhất<input className="field-input" type="number" step="0.01" value={item.config.minimum} onChange={(event) => patchConfig({ minimum: event.target.value === '' ? '' : Number(event.target.value) })} disabled={locked} /></label><label className="field-label">Điểm cao nhất<input className="field-input" type="number" step="0.01" value={item.config.maximum} onChange={(event) => patchConfig({ maximum: event.target.value === '' ? '' : Number(event.target.value) })} disabled={locked} /></label></div><label className="field-label">Bước điểm<input className="field-input" type="number" min="0.01" step="0.01" value={item.config.step} onChange={(event) => patchConfig({ step: event.target.value === '' ? '' : Number(event.target.value) })} aria-invalid={item.config.step === '' || item.config.step < 0.01 || undefined} disabled={locked} />{(item.config.step === '' || item.config.step < 0.01) && <span className="field-help radius-error">Bước điểm phải từ 0,01 trở lên.</span>}</label>{item.type === 'BONUS_PENALTY'  && <p className="rubric-helper-note">Điểm này được cộng trực tiếp sau điểm nền và giới hạn trong thang tổng kết.</p>}</div>;
   if (item.type === 'RATING') return <div className="rubric-type-config"><strong>Các mức đánh giá</strong><div className="rubric-rating-head" aria-hidden="true"><span>Mức đánh giá</span><span>Điểm quy đổi</span><span /></div>{item.config.options.map((option: any, index: number) => <div className="rubric-option-row" key={option.id}><input className="field-input" aria-label="Tên mức" value={option.label} onChange={(event) => patchConfig({ options: item.config.options.map((value: any, i: number) => i === index ? { ...value, label: event.target.value } : value) })} disabled={locked} /><input className="field-input" aria-label="Điểm quy đổi" type="number" step="0.01" value={option.value} onChange={(event) => patchConfig({ options: item.config.options.map((value: any, i: number) => i === index ? { ...value, value: Number(event.target.value) } : value) })} disabled={locked} /><button type="button" className="text-button" onClick={() => patchConfig({ options: item.config.options.filter((_: any, i: number) => i !== index) })} disabled={locked || item.config.options.length <= 2}>Xóa</button></div>)}<button type="button" className="button secondary-button small-button" onClick={() => patchConfig({ options: [...item.config.options, { id: crypto.randomUUID(), label: `Mức ${item.config.options.length + 1}`, value: item.config.options.length }] })} disabled={locked}><Icon name="plus" size={14} /> Thêm mức</button><p className="rubric-helper-note">Giám khảo chọn một mức; hệ thống dùng điểm quy đổi để tính kết quả. Điểm được chuẩn hóa theo mức thấp nhất và cao nhất.</p></div>;
   if (item.type === 'PASS_FAIL') return <div className="rubric-type-config"><div className="form-grid"><label className="field-label">Nhãn đạt<input className="field-input" value={item.config.passLabel} onChange={(event) => patchConfig({ passLabel: event.target.value })} disabled={locked} /></label><label className="field-label">Nhãn không đạt<input className="field-input" value={item.config.failLabel} onChange={(event) => patchConfig({ failLabel: event.target.value })} disabled={locked} /></label></div><label className="rubric-comment-option"><input type="checkbox" checked={item.config.requiredGate} onChange={(event) => patchConfig({ requiredGate: event.target.checked })} disabled={locked} /><span><strong>Điều kiện bắt buộc</strong><small>Không đạt sẽ đánh dấu kết quả thí sinh là không đạt; không quy đổi thành điểm.</small></span></label></div>;
   return <div className="rubric-type-config"><label className="field-label">Cách tính<AppSelect className="field-input rubric-app-select" aria-label="Cách tính checklist" value={item.config.mode} options={[{ value: 'POINTS', label: 'Tính điểm theo mục đã chọn' }, { value: 'COMPLETION', label: 'Chỉ ghi nhận hoàn thành' }]} onValueChange={(value) => patchConfig({ mode: value })} disabled={locked} /></label>{item.config.items.map((option: any, index: number) => <div className="rubric-option-row rubric-check-item" key={option.id}><input className="field-input" aria-label="Yêu cầu checklist" value={option.label} onChange={(event) => patchConfig({ items: item.config.items.map((value: any, i: number) => i === index ? { ...value, label: event.target.value } : value) })} disabled={locked} />{item.config.mode === 'POINTS' && <input className="field-input" aria-label="Điểm checklist" type="number" min="0" step="0.1" value={option.points} onChange={(event) => patchConfig({ items: item.config.items.map((value: any, i: number) => i === index ? { ...value, points: Number(event.target.value) } : value) })} disabled={locked} />}<button type="button" className="text-button" onClick={() => patchConfig({ items: item.config.items.filter((_: any, i: number) => i !== index) })} disabled={locked || item.config.items.length <= 1}>Xóa</button></div>)}<button type="button" className="button secondary-button small-button" onClick={() => patchConfig({ items: [...item.config.items, { id: crypto.randomUUID(), label: `Yêu cầu ${item.config.items.length + 1}`, points: 1 }] })} disabled={locked}><Icon name="plus" size={14} /> Thêm yêu cầu</button></div>;
