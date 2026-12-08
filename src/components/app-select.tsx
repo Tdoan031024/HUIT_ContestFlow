@@ -111,7 +111,10 @@ export function AppSelect({ value, options, onValueChange, placeholder = 'Chọn
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       if (!options[index].disabled) { onValueChange(options[index].value); close(true); }
-    } else if (event.key === 'Tab') close();
+    } else if (event.key === 'Tab') {
+      triggerRef.current?.focus();
+      close();
+    }
   }
 
   return <>

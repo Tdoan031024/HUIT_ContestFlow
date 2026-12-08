@@ -3178,3 +3178,12 @@ html[data-theme="dark"] .judge-entry-code { background: var(--blue-wash); color:
   .contestant-order-button { width: 44px; height: 44px; }
   .results-scroll-hint { display: none; }
 }
+
+.auth-form { grid-template-columns: minmax(0, 1fr); }
+.auth-form .auth-field, .auth-form .auth-input-wrap { min-width: 0; }
+.auth-form .auth-input-wrap input { width: 0; }
+
+@media (max-width: 680px) {
+  .judge-directory-menu-popover button { min-height: 44px; }
+  .competition-workspace-heading .page-heading-title-row { flex-wrap: wrap; }
+}

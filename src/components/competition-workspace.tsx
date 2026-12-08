@@ -2,6 +2,7 @@
 
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
+import { normalizeVietnameseSearch } from '@/lib/search-text';
 import { userErrorMessage } from '@/lib/user-error';
 
 import Link from 'next/link';
@@ -75,7 +76,7 @@ export function CompetitionWorkspace({ id, section }: { id: string; section: str
   const backLabel = backToResults ? 'Quay lại kết quả' : currentSection === 'overview'
     ? 'Quay lại danh sách cuộc thi' : 'Quay lại tổng quan cuộc thi';
   return <div className={`competition-workspace-page${currentSection === 'overview' ? ' competition-overview-page' : ''}`}>
-    <PageHeader className="competition-workspace-heading" title={currentSectionLabel} titleAction={currentSection === 'rubric' && canManage ? <button className="button secondary-button rubric-guide-trigger" type="button" aria-haspopup="dialog" onClick={() => setRubricGuideOpen(true)}>Hướng dẫn</button> : undefined} action={<Link className="button secondary-button competition-back-button" href={backHref} aria-label={backLabel} title={backLabel}><Icon name="arrow-left" size={19} /></Link>} />
+    <PageHeader className="competition-workspace-heading" title={currentSectionLabel} description={competition.name} titleAction={currentSection === 'rubric' && canManage ? <button className="button secondary-button rubric-guide-trigger" type="button" aria-haspopup="dialog" onClick={() => setRubricGuideOpen(true)}>Hướng dẫn</button> : undefined} action={<Link className="button secondary-button competition-back-button" href={backHref} aria-label={backLabel} title={backLabel}><Icon name="arrow-left" size={19} /></Link>} />
     {currentSection === 'rubric' && <Dialog open={rubricGuideOpen} title="Hướng dẫn tính điểm" description="Cách hệ thống tổng hợp điểm từ các tiêu chí." onClose={() => setRubricGuideOpen(false)} className="rubric-guide-dialog">
       <div className="rubric-guide-content"><p>Điểm cuối là trung bình có tính hệ số của các tiêu chí.</p><div><strong>Ví dụ</strong><p>Tiêu chí có hệ số 2 ảnh hưởng gấp đôi tiêu chí có hệ số 1. Bạn không cần cộng các hệ số thành 100.</p></div></div>
     </Dialog>}
@@ -271,10 +272,10 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   }
   const orderedEntries = [...(items ?? []).flatMap((item) => item.entries)].sort((a, b) => a.sequence - b.sequence);
   const contestantByEntry = new Map((items ?? []).flatMap((item) => item.entries.map((entry) => [entry.id, item] as const)));
-  const normalizedSearch = resultSearchText(search.trim());
+  const normalizedSearch = normalizeVietnameseSearch(search.trim());
   const filteredEntries = orderedEntries.filter((entry) => {
     const contestant = contestantByEntry.get(entry.id);
-    const haystack = resultSearchText(`${entry.entryCode} ${entry.title ?? ''} ${contestant?.displayName ?? ''} ${contestant?.organization ?? ''} ${contestant?.email ?? ''}`);
+    const haystack = normalizeVietnameseSearch(`${entry.entryCode} ${entry.title ?? ''} ${contestant?.displayName ?? ''} ${contestant?.organization ?? ''} ${contestant?.email ?? ''}`);
     return !normalizedSearch || haystack.includes(normalizedSearch);
   });
   const submittedSheets = orderedEntries.reduce((count, entry) => count + entry._count.scoreSheets, 0);
@@ -315,7 +316,7 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
         return <article className="contestant-entry-card" key={entry.id}>
           <span className="contestant-entry-order" aria-label={`Thứ tự ${entry.sequence}`}>{entry.sequence}</span>
           <div className="contestant-entry-main"><div className="contestant-entry-title"><strong>{item.displayName}</strong><span className="contestant-entry-code">{entry.entryCode}</span></div>{entry.title && <p className="contestant-entry-project">{entry.title}</p>}<div className="contestant-entry-meta"><span>{item.organization || 'Chưa có đơn vị'}</span><span>{entry._count.scoreSheets} phiếu chấm</span><StatusPill value={entry.status} /></div></div>
-          <div className="contestant-entry-actions"><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} lên trên`} title="Đưa lên" disabled={reordering || dataLocked || index === 0} onClick={() => void moveEntry(entry.id, -1)}>↑</button><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} xuống dưới`} title="Đưa xuống" disabled={reordering || dataLocked || index === orderedEntries.length - 1} onClick={() => void moveEntry(entry.id, 1)}>↓</button><button className="button secondary-button small-button" type="button" disabled={dataLocked} onClick={() => { setEditing(item); setError(''); setFormOpen(true); }}>Sửa</button><button className="button danger-button small-button" type="button" disabled={dataLocked || busy} onClick={async () => { const accepted = await confirm({ title: 'Rút thí sinh khỏi cuộc thi?', description: `Rút ${item.displayName}? Lịch sử điểm vẫn được giữ lại.`, confirmLabel: 'Rút thí sinh', danger: true }); if (!accepted) return; setError(''); setNotice(''); setBusy(true); try { await api(`/api/competitions/${id}/contestants/${item.id}`, { method: 'DELETE' }); setNotice('Đã rút thí sinh; lịch sử điểm được giữ lại.'); await load(); await refreshCompetition(); } catch (reason) { setError(errorText(reason)); } finally { setBusy(false); } }}>Rút</button></div>
+          <div className="contestant-entry-actions"><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} lên trên`} title="Đưa lên" disabled={reordering || dataLocked || index === 0} onClick={() => void moveEntry(entry.id, -1)}>↑</button><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} xuống dưới`} title="Đưa xuống" disabled={reordering || dataLocked || index === orderedEntries.length - 1} onClick={() => void moveEntry(entry.id, 1)}>↓</button><button className="button secondary-button small-button" type="button" aria-label={`Sửa ${item.displayName} (${entry.entryCode})`} disabled={dataLocked} onClick={() => { setEditing(item); setError(''); setFormOpen(true); }}>Sửa</button><button className="button danger-button small-button" type="button" aria-label={`Rút ${item.displayName} (${entry.entryCode})`} disabled={dataLocked || busy} onClick={async () => { const accepted = await confirm({ title: 'Rút thí sinh khỏi cuộc thi?', description: `Rút ${item.displayName}? Lịch sử điểm vẫn được giữ lại.`, confirmLabel: 'Rút thí sinh', danger: true }); if (!accepted) return; setError(''); setNotice(''); setBusy(true); try { await api(`/api/competitions/${id}/contestants/${item.id}`, { method: 'DELETE' }); setNotice('Đã rút thí sinh; lịch sử điểm được giữ lại.'); await load(); await refreshCompetition(); } catch (reason) { setError(errorText(reason)); } finally { setBusy(false); } }}>Rút</button></div>
         </article>;
       })}</div>}
     </SectionCard>
@@ -566,10 +567,6 @@ function ScoreStatus({ id, round, refreshCompetition }: { id: string; round: Rou
 
 type ResultRow = { entryId: string; entryCode: string; title: string | null; contestant: string; organization: string | null; totalScore: number | null; rank: number | null; outcome: 'PASS' | 'FAIL'; submittedCount: number; requiredCount: number; judges: { judge: string; score: number | null; outcome?: string | null; details?: { criterionId: string; criterion: string; score: number | null; displayValue: string }[] }[] };
 
-function resultSearchText(text: string) {
-  return text.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
-}
-
 function Results({ id, round, reload, canManage }: { id: string; round: Round; reload: () => void; canManage: boolean }) {
   const { confirm, dialog: confirmationDialog } = useConfirmDialog();
   const { promptText, dialog: textPromptDialog } = useTextPromptDialog();
@@ -591,10 +588,10 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
     if (onlyMissing) filters.set('missing', '1');
     return `/competitions/${id}/scores?${filters}`;
   }
-  const query = resultSearchText(search.trim());
+  const query = normalizeVietnameseSearch(search.trim());
   const visibleRows = (rows ?? []).filter((row) =>
     (!canManage || !onlyMissing || row.submittedCount < row.requiredCount)
-    && resultSearchText(`${row.entryCode} ${row.contestant}`).includes(query),
+    && normalizeVietnameseSearch(`${row.entryCode} ${row.contestant}`).includes(query),
   );
   const [missing, setMissing] = useState<{ entryId: string; entryCode: string; displayName: string; submittedCount: number; requiredCount: number }[]>([]);
   const [snapshot, setSnapshot] = useState<{ id: string; version: number; published: boolean; lockedAt: string; lockedByName?: string; policy?: { anonymous: boolean; requiredJudgeCount: number; publishJudgeScores: boolean }; data: ResultRow[] } | null>(null);

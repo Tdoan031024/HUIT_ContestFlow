@@ -80,7 +80,7 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
         {!message && (mode === 'request' || validTokenFormat) && (
           <form className="auth-recovery-form" onSubmit={submit}>
             {mode === 'request' ? (
-              <label className="auth-field"><span>Tên đăng nhập hoặc email</span><input className="auth-recovery-input" name="identifier" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={255} required value={identifier} onChange={(event) => setIdentifier(event.target.value)} /></label>
+              <label className="auth-field"><span>Tên đăng nhập hoặc email *</span><input className="auth-recovery-input" name="identifier" placeholder="Nhập tên đăng nhập hoặc email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={255} required value={identifier} onChange={(event) => setIdentifier(event.target.value)} /></label>
             ) : (
               <>
                 <label className="auth-field"><span>Mật khẩu mới</span><input className="auth-recovery-input" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Ít nhất 8 ký tự" /></label>

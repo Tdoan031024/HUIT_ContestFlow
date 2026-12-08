@@ -7,7 +7,7 @@ import { Icon } from '@/components/icons';
 
 type ParticipantEvent = {
   code: string; name: string; description: string | null; venue: string;
-  eventStartsAt: string; status: string;
+  eventStartsAt: string; eventEndsAt: string; status: string;
   locationRequired: boolean; photoRequired: boolean;
   customFields: Array<{ key: string; label: string; required: boolean; type: 'text' | 'email' | 'tel' }>;
 };
@@ -210,7 +210,7 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
       <div className="attendance-public-kicker"><span className={accepting ? 'is-live' : ''} />{status === 'ACTIVE' ? 'ĐÃ ĐẾN LƯỢT' : status === 'WAITING' ? 'ĐANG XẾP HÀNG' : accepting ? 'ĐANG MỞ ĐIỂM DANH' : 'CHƯA NHẬN ĐIỂM DANH'}</div>
       <h1>{event.name}</h1>
       {event.description && <p className="attendance-public-description">{event.description}</p>}
-      <div className="attendance-public-meta"><span><Icon name="calendar" size={16} /> {dateTime(event.eventStartsAt)}</span><span><Icon name="map-pin" size={16} /> {event.venue}</span></div>
+      <div className="attendance-public-meta"><span><Icon name="calendar" size={16} /> {dateTime(event.eventStartsAt)} – {dateTime(event.eventEndsAt)} (giờ Việt Nam)</span><span><Icon name="map-pin" size={16} /> {event.venue}</span></div>
 
       {offline && <div className="attendance-public-alert is-error" role="status">Mất kết nối mạng. Các thao tác cần mạng sẽ chưa được gửi.</div>}
       {error && <div className="attendance-public-alert is-error" role="alert">{error}</div>}

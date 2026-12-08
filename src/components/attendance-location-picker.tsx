@@ -148,6 +148,7 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
         {mapReady && <button className="button secondary-button" type="button" onClick={() => { const center = map.current?.getCenter().wrap(); if (center) setPoint([center.lat, center.lng]); }}>Chọn tâm bản đồ</button>}
       </div>
       {point && <button className="button secondary-button" type="button" onClick={() => setPoint(null)}>Bỏ ghim</button>}
+      {!venue && <p className="attendance-form-note">Xác minh GPS giúp kiểm tra khoảng cách nhưng không ngăn giả mạo vị trí tuyệt đối.</p>}
       {!venue && <div className="attendance-form-pair">
         <label className="field-label">Bán kính điểm danh<select className="field-input" value={preset} onChange={(event) => { setPreset(event.target.value); setRadiusTouched(false); }}>
           {presets.map((value) => <option key={value} value={value}>{value.toLocaleString('vi-VN')} m</option>)}
