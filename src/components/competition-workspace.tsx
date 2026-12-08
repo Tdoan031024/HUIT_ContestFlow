@@ -146,7 +146,7 @@ function SectionContent({ id, round, section, reload, canManage }: { id: string;
     case 'contestants': return <Contestants id={id} round={round} refreshCompetition={() => reload(true)} />;
     case 'judges': return <Judges id={id} round={round} refreshCompetition={() => reload(true)} />;
     case 'rubric': return <RubricEditor id={id} round={round} refreshCompetition={() => reload(true)} />;
-    case 'live': return <LiveControl id={id} round={round} refreshCompetition={() => reload(true)} />;
+    case 'live': return <LiveControl key={round.id} id={id} round={round} refreshCompetition={() => reload(true)} />;
     case 'scores': return <ScoreStatus id={id} round={round} refreshCompetition={() => reload(true)} />;
     case 'results': return <Results id={id} round={round} reload={reload} canManage={canManage} />;
     case 'activity': return <CompetitionActivity id={id} />;
@@ -481,8 +481,8 @@ function LiveControl({ id, round, refreshCompetition }: { id: string; round: Rou
         </div>
       </>}
     </SectionCard>
-    <SectionCard title="Danh sách lượt thi" subtitle={`${entries.length} lượt thi đang hoạt động`}>
-      {entries.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>THỨ TỰ</th><th>MÃ DỰ THI</th><th>THÍ SINH / ĐỘI</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td data-label="Thứ tự">{entry.sequence}</td><td data-label="Mã dự thi"><strong>{entry.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{entry.contestant.displayName}</strong><div className="field-help">{entry.title || entry.contestant.organization || ''}</div></td><td data-label="Trạng thái"><StatusPill value={session?.currentEntry?.id === entry.id ? 'LIVE' : entry.status} /></td><td data-label="Thao tác"><button className="button secondary-button small-button" disabled={busy || !canSelectEntry} onClick={() => void action('select', entry.id)}>Chọn lượt này</button></td></tr>)}</tbody></table></div> : <EmptyState title="Chưa có thí sinh" description="Thêm thí sinh vào cuộc thi trước khi bắt đầu." />}
+    <SectionCard title="Danh sách lượt thi" subtitle={session ? `${entries.length} lượt thi đang hoạt động` : undefined}>
+      {!session ? (loadError ? null : <Loading label="Đang tải danh sách lượt thi…" />) : entries.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>THỨ TỰ</th><th>MÃ DỰ THI</th><th>THÍ SINH / ĐỘI</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td data-label="Thứ tự">{entry.sequence}</td><td data-label="Mã dự thi"><strong>{entry.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{entry.contestant.displayName}</strong><div className="field-help">{entry.title || entry.contestant.organization || ''}</div></td><td data-label="Trạng thái"><StatusPill value={session?.currentEntry?.id === entry.id ? 'LIVE' : entry.status} /></td><td data-label="Thao tác"><button className="button secondary-button small-button" disabled={busy || !canSelectEntry} onClick={() => void action('select', entry.id)}>Chọn lượt này</button></td></tr>)}</tbody></table></div> : <EmptyState title="Chưa có thí sinh" description="Thêm thí sinh vào cuộc thi trước khi bắt đầu." />}
     </SectionCard>
     {textPromptDialog}{confirmationDialog}
   </div>;
