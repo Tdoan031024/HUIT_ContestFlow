@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Circle, Map as LeafletMap } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -20,6 +20,8 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
   const [enabled, setEnabled] = useState(required);
   const [point, setPoint] = useState<Point | null>(latitude != null && longitude != null ? [latitude, longitude] : null);
   const [preset, setPreset] = useState(presets.includes(radius) ? String(radius) : 'custom');
+  const radiusErrorId = useId();
+  const [radiusTouched, setRadiusTouched] = useState(false);
   const [customRadius, setCustomRadius] = useState(String(radius));
   const [query, setQuery] = useState('');
   const [places, setPlaces] = useState<Place[]>([]);
@@ -33,6 +35,7 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
   const marker = useRef<Circle | null>(null);
   const request = useRef<AbortController | null>(null);
   const meters = Number(preset === 'custom' ? customRadius : preset);
+  const invalidRadius = radiusTouched && preset === 'custom' && (!Number.isInteger(meters) || meters < 25 || meters > 2000);
 
   useEffect(() => () => request.current?.abort(), []);
 
@@ -44,7 +47,8 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
     setMapStatus('Đang tải bản đồ…');
     void import('leaflet').then((L) => {
       if (disposed) return;
-      const instance = L.map(element, { scrollWheelZoom: false }).setView(defaultCenter, 13);
+      const instance = L.map(element, { scrollWheelZoom: false, zoomControl: false }).setView(defaultCenter, 13);
+      L.control.zoom({ zoomInTitle: 'Phóng to', zoomOutTitle: 'Thu nhỏ' }).addTo(instance);
       map.current = instance;
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
@@ -143,13 +147,13 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
         <p role="status">{point ? 'Đã đặt ghim. Bấm vào bản đồ để chỉnh vị trí.' : 'Tìm địa chỉ hoặc bấm trên bản đồ để đặt ghim.'}</p>
         {mapReady && <button className="button secondary-button" type="button" onClick={() => { const center = map.current?.getCenter().wrap(); if (center) setPoint([center.lat, center.lng]); }}>Chọn tâm bản đồ</button>}
       </div>
-      {venue && point && <button className="button secondary-button" type="button" onClick={() => setPoint(null)}>Bỏ ghim</button>}
+      {point && <button className="button secondary-button" type="button" onClick={() => setPoint(null)}>Bỏ ghim</button>}
       {!venue && <div className="attendance-form-pair">
-        <label className="field-label">Bán kính điểm danh<select className="field-input" value={preset} onChange={(event) => setPreset(event.target.value)}>
+        <label className="field-label">Bán kính điểm danh<select className="field-input" value={preset} onChange={(event) => { setPreset(event.target.value); setRadiusTouched(false); }}>
           {presets.map((value) => <option key={value} value={value}>{value.toLocaleString('vi-VN')} m</option>)}
           <option value="custom">Tự nhập</option>
         </select></label>
-        {preset === 'custom' && <label className="field-label">Bán kính tùy chỉnh (25–2.000 m)<input className="field-input" type="number" min={25} max={2000} step={1} required value={customRadius} onChange={(event) => setCustomRadius(event.target.value)} /></label>}
+        {preset === 'custom' && <label className="field-label">Bán kính tùy chỉnh (25–2.000 m)<input className="field-input" type="number" min={25} max={2000} step={1} required value={customRadius} onChange={(event) => setCustomRadius(event.target.value)} onBlur={() => setRadiusTouched(true)} onInvalid={() => setRadiusTouched(true)} aria-invalid={invalidRadius || undefined} aria-describedby={invalidRadius ? radiusErrorId : undefined} />{invalidRadius && <span className="field-help radius-error" id={radiusErrorId} role="alert">Nhập số nguyên từ 25 đến 2.000 m.</span>}</label>}
       </div>}
     </>}
   </fieldset>;

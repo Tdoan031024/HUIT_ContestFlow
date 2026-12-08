@@ -5,7 +5,7 @@ import { userErrorMessage } from '@/lib/user-error';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/icons';
 import { Dialog, Notice, PageHeader } from '@/components/ui';
 
@@ -58,6 +58,7 @@ function localDateTime(daysAhead: number, hour: number) {
 
 export function AttendanceWorkspace() {
   const [events, setEvents] = useState<AttendanceEvent[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('ALL');
   const [showCreate, setShowCreate] = useState(false);
@@ -162,7 +163,7 @@ export function AttendanceWorkspace() {
       <div className="attendance-section-heading">
         <div><h2 id="attendance-events-heading">Sự kiện</h2><p>{loading ? 'Đang tải…' : loaded ? `${visibleEvents.length} sự kiện phù hợp` : 'Danh sách chưa tải được'}</p></div>
         <div className="attendance-toolbar attendance-list-toolbar">
-          <label className="attendance-search"><Icon name="search" size={17} /><span className="sr-only">Tìm sự kiện</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc địa điểm" /></label>
+          <label className="attendance-search"><Icon name="search" size={17} /><span className="sr-only">Tìm sự kiện</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm tên hoặc địa điểm" /></label>
           <label className="attendance-filter"><span className="sr-only">Lọc theo trạng thái</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ALL">Tất cả</option><option value="OPEN">Đang mở</option><option value="DRAFT">Bản nháp</option><option value="CLOSED">Đã đóng</option><option value="COMPLETED">Đã hoàn tất</option><option value="ARCHIVED">Đã lưu trữ</option></select></label>
           <button className="button secondary-button small-button" type="button" onClick={() => void load()} disabled={loading}>Tải lại</button>
         </div>
@@ -190,18 +191,18 @@ export function AttendanceWorkspace() {
             </div>
           </article>;
         })}
-      </div> : <div className="attendance-empty"><span className="attendance-empty-mark"><Icon name="calendar" size={22} /></span><h3>{events.length ? 'Không tìm thấy sự kiện' : 'Chưa có sự kiện'}</h3><p>{events.length ? 'Thử từ khóa hoặc trạng thái khác.' : 'Tạo sự kiện để cấu hình thời gian, vị trí và luồng điểm danh.'}</p>{events.length ? <button className="button secondary-button" type="button" onClick={() => { setQuery(''); setFilter('ALL'); }}>Xóa bộ lọc</button> : <button className="button primary-button" type="button" onClick={() => { setFormError(''); setShowCreate(true); }}><Icon name="plus" size={17} /> Tạo sự kiện</button>}</div>}
+      </div> : <div className="attendance-empty"><span className="attendance-empty-mark"><Icon name="calendar" size={22} /></span><h3>{events.length ? 'Không tìm thấy sự kiện' : 'Chưa có sự kiện'}</h3><p>{events.length ? 'Thử từ khóa hoặc trạng thái khác.' : 'Tạo sự kiện để cấu hình thời gian, vị trí và luồng điểm danh.'}</p>{events.length ? <button className="button secondary-button" type="button" onClick={() => { setQuery(''); setFilter('ALL'); searchRef.current?.focus(); }}>Xóa bộ lọc</button> : <button className="button primary-button" type="button" onClick={() => { setFormError(''); setShowCreate(true); }}><Icon name="plus" size={17} /> Tạo sự kiện</button>}</div>}
     </section>
 
     <Dialog open={showCreate} title="Tạo sự kiện" description="Thiết lập sự kiện và điều kiện xác nhận có mặt." onClose={() => setShowCreate(false)} className="attendance-modal">
       <form className="attendance-create-form" onSubmit={createEvent}>
-        <label className="field-label">Tên sự kiện<input className="field-input" name="name" placeholder="Ví dụ: Hội thảo chuyên đề" maxLength={180} required /></label>
+        <label className="field-label">Tên sự kiện *<input className="field-input" name="name" placeholder="Ví dụ: Hội thảo chuyên đề" maxLength={180} required /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" name="description" rows={2} maxLength={5000} placeholder="Thông tin hiển thị cho người tham gia" /></label>
-        <label className="field-label">Địa điểm<input className="field-input" name="venue" placeholder="Tòa nhà, phòng hoặc khu vực" maxLength={240} required /></label>
-        <div className="attendance-form-pair"><label className="field-label">Sự kiện bắt đầu<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={localDateTime(1, 9)} required /></label><label className="field-label">Sự kiện kết thúc<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={localDateTime(1, 17)} required /></label></div>
+        <label className="field-label">Địa điểm *<input className="field-input" name="venue" placeholder="Tòa nhà, phòng hoặc khu vực" maxLength={240} required /></label>
+        <div className="attendance-form-pair"><label className="field-label">Sự kiện bắt đầu *<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={localDateTime(1, 9)} required /></label><label className="field-label">Sự kiện kết thúc *<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={localDateTime(1, 17)} required /></label></div>
         <AttendanceLocationPicker active={showCreate} />
-        <label className="field-label">Số người dự kiến<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue="120" required /></label>
-        <div className="attendance-form-pair"><label className="field-label">Lượt xử lý song song<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue="30" required /></label><label className="field-label">Giới hạn hàng đợi<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue="5000" required /></label></div>
+        <label className="field-label">Số người dự kiến *<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue="120" required /></label>
+        <div className="attendance-form-pair"><label className="field-label">Lượt xử lý song song *<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue="30" required /></label><label className="field-label">Giới hạn hàng đợi *<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue="5000" required /></label></div>
         <label className="field-label">Trường thông tin bổ sung <span className="field-help">Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} maxLength={1200} placeholder={'Lớp | text | required\nEmail liên hệ | email | optional'} /></label>
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked /> Ảnh chụp trực tiếp</label></div>
         {formError && <Notice tone="error">{formError}</Notice>}

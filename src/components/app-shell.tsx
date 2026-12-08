@@ -24,6 +24,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
   const [busy, setBusy] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const sidebarToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement>(null);
   const visibleLinks = links.filter((item) => item.href === '/judge' ? user.systemRole === 'JUDGE' : item.href === '/competitions' || item.href === '/judges' || item.href === '/attendance' ? user.systemRole === 'ADMIN' : true);
   const section = renderPathname === '/competitions/new' ? 'new' : renderPathname.startsWith('/competitions/') ? renderPathname.split('/')[3] ?? 'overview' : '';
@@ -31,7 +32,8 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     ?? (renderPathname.startsWith('/judge/') ? 'Chấm điểm'
       : renderPathname.startsWith('/attendance/') ? 'Chi tiết sự kiện'
       : section ? sectionLabel(section) : 'Tổng quan');
-  const isActive = (href: string) => href === '/' ? renderPathname === '/' : renderPathname === href || renderPathname.startsWith(`${href}/`);
+  const activePath = section === 'results' || section === 'scores' ? '/results' : renderPathname;
+  const isActive = (href: string) => href === '/' ? activePath === '/' : activePath === href || activePath.startsWith(`${href}/`);
   const mobileMode = renderPathname.startsWith('/judge/') ? 'score' : renderPathname.startsWith('/competitions/') && renderPathname !== '/competitions/new' ? 'detail' : 'workspace';
 
   useEffect(() => { setRenderPathname(pathname); }, [pathname]);
@@ -54,6 +56,15 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Tab') {
+        const controls = sidebarRef.current?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)');
+        const first = controls?.[0];
+        const last = controls?.[controls.length - 1];
+        if (first && last && (event.shiftKey ? document.activeElement === first : document.activeElement === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        }
+      }
       if (event.key === 'Escape') {
         setSidebarOpen(false);
         requestAnimationFrame(() => sidebarToggleRef.current?.focus());
@@ -80,7 +91,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
     <div className={`app-shell${sidebarOpen ? ' has-sidebar-open' : ''}`} data-mobile-mode={mobileMode}>
       <a className="skip-link" href="#main-content" inert={sidebarOpen}>Bỏ qua điều hướng</a>
       {sidebarOpen && <button className="sidebar-backdrop" type="button" tabIndex={-1} aria-label="Đóng menu điều hướng" onClick={() => { setSidebarOpen(false); requestAnimationFrame(() => sidebarToggleRef.current?.focus()); }} />}
-      <aside className={`sidebar${sidebarOpen ? ' is-open' : ''}`} id="app-sidebar">
+      <aside ref={sidebarRef} className={`sidebar${sidebarOpen ? ' is-open' : ''}`} id="app-sidebar">
         <Link className="brand" href="/" aria-label="HUIT ContestFlow trang chủ" onClick={() => setSidebarOpen(false)}>
           <Image className="brand-school-logo" src="/brand/huit-logo.jpg" width={2048} height={2048} alt="HUIT Media" priority />
           <span className="brand-name">ContestFlow</span>

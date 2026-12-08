@@ -3140,3 +3140,41 @@ html[data-theme="dark"] .judge-entry-code { background: var(--blue-wash); color:
   .score-footer--mobile-dock .score-outcome-fail { grid-column: 1 / -1; overflow-wrap: anywhere; }
   body:has(.app-shell) .alert-toast { top: calc(68px + env(safe-area-inset-top)); }
 }
+
+.app-dialog { overflow: hidden; }
+.app-dialog[open] { display: flex; flex-direction: column; }
+.app-dialog .dialog-heading { flex: none; }
+.app-dialog .dialog-content { min-height: 0; max-height: none; }
+.app-dialog.judge-picker-dialog .dialog-content { overflow: auto; }
+.judge-picker-dialog .judge-picker-results { max-height: none; overflow: visible; }
+.judge-picker-dialog .judge-picker-footer { flex: none; }
+
+.rubric-builder-grid { grid-template-columns: minmax(0, 1fr); }
+.rubric-criterion-top { flex-wrap: wrap; }
+.rubric-criterion-summary { flex-basis: 0; }
+.rubric-criterion-summary strong { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.results-table-scroll:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.radius-error { color: var(--red); }
+.attendance-map-canvas .leaflet-bar.leaflet-control-zoom a { width: 44px; height: 44px; line-height: 44px; }
+
+@media (681px <= width <= 1080px) {
+  .topbar-right .mobile-logout { display: inline-flex; min-width: 44px; min-height: 44px; }
+  .topbar-right .mobile-logout span { display: none; }
+  .topbar-right .top-avatar { display: none; }
+}
+
+@media (max-width: 1080px) {
+  .rubric-quick-actions { flex: 0 0 100%; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .rubric-quick-actions button { width: 44px; height: 44px; }
+}
+
+@media (max-width: 680px) {
+  .judge-edit-dialog .form-actions { flex-direction: column; }
+  .judge-directory-menu > summary { width: 44px; height: 44px; }
+  .competition-workspace-heading .competition-back-button,
+  .contestant-entry-actions .button { min-height: 44px; }
+  .competition-workspace-heading .competition-back-button { min-width: 44px; }
+  .contestant-entry-actions { flex-wrap: wrap; }
+  .contestant-order-button { width: 44px; height: 44px; }
+  .results-scroll-hint { display: none; }
+}
