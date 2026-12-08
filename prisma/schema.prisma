@@ -130,6 +130,8 @@ model Competition {
   description    String?             @db.Text
   organizingUnit String?             @map("organizing_unit") @db.VarChar(180)
   location       String?             @db.VarChar(240)
+  latitude       Decimal?            @db.Decimal(10, 7)
+  longitude      Decimal?            @db.Decimal(10, 7)
   modality       CompetitionModality @default(ONSITE)
   status         CompetitionStatus   @default(READY)
   startsAt       DateTime?           @map("starts_at") @db.DateTime(3)

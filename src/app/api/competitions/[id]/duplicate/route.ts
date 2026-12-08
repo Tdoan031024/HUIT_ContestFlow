@@ -31,6 +31,8 @@ export async function POST(request: Request, context: Context) {
         description: source.description,
         organizingUnit: source.organizingUnit,
         location: source.location,
+        latitude: source.latitude,
+        longitude: source.longitude,
         modality: source.modality,
         status: 'READY',
         startsAt: null,

@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: contestflow-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -97,7 +97,7 @@ jobs:
           source: hcf-cpanel-release.tar.gz
           target: /home/uqqwmiabhosting/public_html/contestflow.huitmedia.edu.vn
 
-      - name: Install release and restart Node.js app
+      - name: Apply database migrations, install release and restart Node.js app
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets.CPANEL_HOST }}
@@ -115,8 +115,21 @@ jobs:
               exit 1
             fi
             cd "$APP_PATH"
-            tar -xzf hcf-cpanel-release.tar.gz -C "$APP_PATH"
-            rm -f hcf-cpanel-release.tar.gz
+            ARCHIVE="$APP_PATH/hcf-cpanel-release.tar.gz"
+            MIGRATION_DIR=$(mktemp -d "$HOME/.contestflow-migrate.XXXXXXXX")
+            trap 'rm -rf -- "$MIGRATION_DIR"' EXIT
+            tar -xzf "$ARCHIVE" -C "$MIGRATION_DIR" package.json package-lock.json prisma prisma.config.ts
+            if [ -f "$APP_PATH/.env" ]; then
+              ln -s "$APP_PATH/.env" "$MIGRATION_DIR/.env"
+            fi
+            (
+              cd "$MIGRATION_DIR"
+              npm ci --include=dev --no-audit --no-fund
+              npm run db:deploy
+              ./node_modules/.bin/prisma migrate status
+            )
+            tar -xzf "$ARCHIVE" -C "$APP_PATH"
+            rm -f "$ARCHIVE"
             npm ci --omit=dev --no-audit --no-fund
             mkdir -p tmp
             touch tmp/restart.txt

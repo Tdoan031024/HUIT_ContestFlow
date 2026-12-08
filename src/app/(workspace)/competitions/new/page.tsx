@@ -1,5 +1,7 @@
 'use client';
 
+import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
+
 import { userErrorMessage } from '@/lib/user-error';
 
 import Link from 'next/link';
@@ -16,7 +18,7 @@ export default function NewCompetitionPage() {
     const form = new FormData(event.currentTarget);
     const start = String(form.get('startsAt') || '');
     const end = String(form.get('endsAt') || '');
-    const body = { name: form.get('name'), description: form.get('description'), organizingUnit: form.get('organizingUnit'), location: form.get('location'), modality: 'ONSITE', startsAt: start ? new Date(start).toISOString() : '', endsAt: end ? new Date(end).toISOString() : '' };
+    const body = { name: form.get('name'), description: form.get('description'), organizingUnit: form.get('organizingUnit'), location: form.get('location'), latitude: form.get('latitude') ? Number(form.get('latitude')) : null, longitude: form.get('longitude') ? Number(form.get('longitude')) : null, modality: 'ONSITE', startsAt: start ? new Date(start).toISOString() : '', endsAt: end ? new Date(end).toISOString() : '' };
     try {
       const response = await fetch('/api/competitions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const result = await response.json(); if (!response.ok) throw new Error(result.error || 'Không tạo được cuộc thi.');
@@ -31,7 +33,8 @@ export default function NewCompetitionPage() {
         <form className="form-stack" onSubmit={submit}>
           <label className="field-label">Tên cuộc thi *<input className="field-input" name="name" required minLength={3} maxLength={180} placeholder="Ví dụ: HUIT Startup 2026" /></label>
           <label className="field-label">Mô tả<textarea className="field-textarea" name="description" maxLength={5000} placeholder="Mục tiêu, đối tượng tham gia và thông tin giới thiệu…" /></label>
-          <div className="form-grid"><label className="field-label">Đơn vị tổ chức<input className="field-input" name="organizingUnit" maxLength={180} placeholder="Trường / khoa / đơn vị" /></label><label className="field-label">Địa điểm<input className="field-input" name="location" maxLength={240} placeholder="Địa điểm hoặc đường dẫn trực tuyến" /></label></div>
+          <label className="field-label">Đơn vị tổ chức<input className="field-input" name="organizingUnit" maxLength={180} placeholder="Trường / khoa / đơn vị" /></label>
+          <AttendanceLocationPicker venue />
           <div className="form-grid"><label className="field-label">Ngày bắt đầu<input className="field-input" name="startsAt" type="datetime-local" /></label><label className="field-label">Ngày kết thúc<input className="field-input" name="endsAt" type="datetime-local" /></label></div>
           <div className="form-actions"><Link className="button secondary-button" href="/competitions">Hủy</Link><button className="button primary-button" type="submit" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo cuộc thi'}</button></div>
         </form>

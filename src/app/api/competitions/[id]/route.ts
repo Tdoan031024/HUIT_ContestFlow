@@ -11,10 +11,14 @@ const updateSchema = z.object({
   description: z.string().trim().max(5000).nullable().optional(),
   organizingUnit: z.string().trim().max(180).nullable().optional(),
   location: z.string().trim().max(240).nullable().optional(),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
   modality: z.enum(['ONSITE', 'ONLINE', 'HYBRID']).optional(),
   startsAt: z.string().datetime().nullable().optional(),
   endsAt: z.string().datetime().nullable().optional(),
-}).strict();
+}).strict().refine(({ latitude, longitude }) =>
+  (latitude === undefined) === (longitude === undefined) && (latitude == null) === (longitude == null),
+);
 
 type Context = { params: Promise<{ id: string }> };
 

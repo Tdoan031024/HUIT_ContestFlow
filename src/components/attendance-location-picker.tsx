@@ -13,9 +13,10 @@ type Feature = {
 const presets = [50, 100, 150, 200, 300, 500, 1000, 2000];
 const defaultCenter: Point = [10.79, 106.69];
 
-export function AttendanceLocationPicker({ latitude, longitude, radius = 150, required = true, active = true }: {
-  latitude?: number | null; longitude?: number | null; radius?: number; required?: boolean; active?: boolean;
+export function AttendanceLocationPicker({ latitude, longitude, radius = 150, required = true, active = true, venue = false, initialLocation = '' }: {
+  latitude?: number | null; longitude?: number | null; radius?: number; required?: boolean; active?: boolean; venue?: boolean; initialLocation?: string;
 }) {
+  const [location, setLocation] = useState(initialLocation);
   const [enabled, setEnabled] = useState(required);
   const [point, setPoint] = useState<Point | null>(latitude != null && longitude != null ? [latitude, longitude] : null);
   const [preset, setPreset] = useState(presets.includes(radius) ? String(radius) : 'custom');
@@ -50,7 +51,7 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).on('tileerror', () => setMapStatus('Một phần bản đồ chưa tải được. Bạn vẫn có thể tìm địa chỉ.'))
         .on('tileload', () => setMapStatus('')).addTo(instance);
-      area.current = L.circle(defaultCenter, { radius: 0, color: '#3641f5', fillOpacity: 0.14, interactive: false }).addTo(instance);
+      if (!venue) area.current = L.circle(defaultCenter, { radius: 0, color: '#3641f5', fillOpacity: 0.14, interactive: false }).addTo(instance);
       marker.current = L.circle(defaultCenter, { radius: 0, color: '#fff', weight: 3, fillColor: '#3641f5', fillOpacity: 1, interactive: false }).addTo(instance);
       instance.on('click', ({ latlng }) => setPoint([latlng.lat, latlng.wrap().lng]));
       observer = new ResizeObserver(() => instance.invalidateSize({ pan: false }));
@@ -65,7 +66,7 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
       map.current = null;
       setMapReady(false);
     };
-  }, [active, enabled]);
+  }, [active, enabled, venue]);
 
   useEffect(() => {
     if (mapReady && point) {
@@ -74,7 +75,12 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
   }, [mapReady, point]);
 
   useEffect(() => {
-    if (!mapReady || !point) return;
+    if (!mapReady) return;
+    if (!point) {
+      marker.current?.setRadius(0);
+      area.current?.setRadius(0);
+      return;
+    }
     area.current?.setLatLng(point).setRadius(meters >= 25 && meters <= 2000 ? meters : 0);
     marker.current?.setLatLng(point).setRadius(12);
   }, [mapReady, point, meters]);
@@ -112,16 +118,18 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
   function choose(place: Place) {
     setPoint(place.point);
     setQuery(place.label);
+    if (venue) setLocation(place.label.slice(0, 240));
     setPlaces([]);
     setSearchStatus('');
   }
 
   return <fieldset className="attendance-location-picker">
-    <legend>Vị trí điểm danh</legend>
-    <label className="attendance-location-switch"><input type="checkbox" name="locationRequired" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Yêu cầu xác minh vị trí</label>
+    <legend>{venue ? 'Vị trí tổ chức' : 'Vị trí điểm danh'}</legend>
+    {venue && <label className="field-label">Địa điểm / đường dẫn<input className="field-input" name="location" maxLength={240} value={location} onChange={(event) => setLocation(event.target.value)} /></label>}
+    {!venue && <label className="attendance-location-switch"><input type="checkbox" name="locationRequired" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Yêu cầu xác minh vị trí</label>}
     <input type="hidden" name="latitude" value={point?.[0].toFixed(7) ?? ''} />
     <input type="hidden" name="longitude" value={point?.[1].toFixed(7) ?? ''} />
-    <input type="hidden" name="geofenceRadiusMeters" value={enabled ? meters : radius} />
+    {!venue && <input type="hidden" name="geofenceRadiusMeters" value={enabled ? meters : radius} />}
     {enabled && <>
       <div className="attendance-map-search">
         <label className="field-label">Tìm địa chỉ<input className="field-input" value={query} readOnly={busy} maxLength={240} placeholder="Số nhà, tên đường hoặc tên địa điểm" onChange={(event) => { setQuery(event.target.value); setPlaces([]); setSearchStatus(''); }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); void search(); } }} /></label>
@@ -129,19 +137,20 @@ export function AttendanceLocationPicker({ latitude, longitude, radius = 150, re
       </div>
       {places.length > 0 && <ul className="attendance-map-results">{places.map((place, index) => <li key={index}><button type="button" onClick={() => choose(place)}>{place.label}</button></li>)}</ul>}
       {searchStatus && <p role="status">{searchStatus}</p>}
-      <div ref={canvas} className="attendance-map-canvas" role="region" aria-label="Bản đồ chọn vị trí điểm danh" />
+      <div ref={canvas} className="attendance-map-canvas" role="region" aria-label={venue ? 'Bản đồ chọn vị trí tổ chức' : 'Bản đồ chọn vị trí điểm danh'} />
       {mapStatus && <p role="status">{mapStatus}</p>}
       <div className="attendance-map-summary">
         <p role="status">{point ? 'Đã đặt ghim. Bấm vào bản đồ để chỉnh vị trí.' : 'Tìm địa chỉ hoặc bấm trên bản đồ để đặt ghim.'}</p>
         {mapReady && <button className="button secondary-button" type="button" onClick={() => { const center = map.current?.getCenter().wrap(); if (center) setPoint([center.lat, center.lng]); }}>Chọn tâm bản đồ</button>}
       </div>
-      <div className="attendance-form-pair">
+      {venue && point && <button className="button secondary-button" type="button" onClick={() => setPoint(null)}>Bỏ ghim</button>}
+      {!venue && <div className="attendance-form-pair">
         <label className="field-label">Bán kính điểm danh<select className="field-input" value={preset} onChange={(event) => setPreset(event.target.value)}>
           {presets.map((value) => <option key={value} value={value}>{value.toLocaleString('vi-VN')} m</option>)}
           <option value="custom">Tự nhập</option>
         </select></label>
         {preset === 'custom' && <label className="field-label">Bán kính tùy chỉnh (25–2.000 m)<input className="field-input" type="number" min={25} max={2000} step={1} required value={customRadius} onChange={(event) => setCustomRadius(event.target.value)} /></label>}
-      </div>
+      </div>}
     </>}
   </fieldset>;
 }

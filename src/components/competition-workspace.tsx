@@ -1,18 +1,22 @@
 'use client';
 
+import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
+
 import { userErrorMessage } from '@/lib/user-error';
 
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Dialog, EmptyState, Loading, Notice, PageHeader, SectionCard, StatusPill, formatDate, formatDateTime, useConfirmDialog, useTextPromptDialog } from '@/components/ui';
 import { auditActionLabel, auditDetailRows, auditEntityLabel } from '@/lib/audit-labels';
 import { Icon } from '@/components/icons';
+import { ResultExportDialog } from '@/components/result-export-dialog';
 import { AppSelect } from '@/components/app-select';
 import { RubricBuilder } from '@/components/rubric-builder';
 
 type Round = { id: string; name: string; sequence: number; status: string; session?: { state: string } | null; anonymous: boolean; requiredJudgeCount: number; allowAdvanceWithGaps: boolean; publishScores: boolean; aggregateMethod: string; tieBreakMethod: string; roundingPrecision: number; activeRubricVersionId: string | null; activeRubricVersion?: { id: string; name: string; criteria: Criterion[] } | null; _count: { entries: number; assignments: number; scoreSheets: number; snapshots: number } };
 type Criterion = { id: string; name: string; description: string | null; type: string; config: unknown; groupId: string | null; required: boolean; minimum: number | string; maximum: number | string; step: number | string; weight: number | string; commentRequired: boolean; sequence?: number };
-type Competition = { id: string; name: string; slug: string; description: string | null; organizingUnit: string | null; location: string | null; status: string; startsAt: string | null; endsAt: string | null; workspace: Round | null; _count: { contestants: number; members: number } };
+type Competition = { id: string; name: string; slug: string; description: string | null; organizingUnit: string | null; location: string | null; latitude: string | null; longitude: string | null; status: string; startsAt: string | null; endsAt: string | null; workspace: Round | null; _count: { contestants: number; members: number } };
 type ApiOptions = { method?: string; body?: unknown };
 
 async function api<T>(url: string, options: ApiOptions = {}): Promise<T> {
@@ -77,20 +81,20 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
   const [name, setName] = useState(competition.name);
   const [description, setDescription] = useState(competition.description ?? '');
   const [organizingUnit, setOrganizingUnit] = useState(competition.organizingUnit ?? '');
-  const [location, setLocation] = useState(competition.location ?? '');
   const [startsAt, setStartsAt] = useState(toDateTimeInput(competition.startsAt));
   const [endsAt, setEndsAt] = useState(toDateTimeInput(competition.endsAt));
   const [showCompetitionDetails, setShowCompetitionDetails] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setName(competition.name); setDescription(competition.description ?? ''); setOrganizingUnit(competition.organizingUnit ?? ''); setLocation(competition.location ?? ''); setStartsAt(toDateTimeInput(competition.startsAt)); setEndsAt(toDateTimeInput(competition.endsAt)); }, [competition]);
-  async function saveDetails(event: FormEvent) {
+  useEffect(() => { setName(competition.name); setDescription(competition.description ?? ''); setOrganizingUnit(competition.organizingUnit ?? ''); setStartsAt(toDateTimeInput(competition.startsAt)); setEndsAt(toDateTimeInput(competition.endsAt)); }, [competition]);
+  async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    const form = new FormData(event.currentTarget);
     try {
       await api(`/api/competitions/${competition.id}`, { method: 'PATCH', body: {
         name, description: description || null, organizingUnit: organizingUnit || null,
-        location: location || null,
+        location: form.get('location') || null, latitude: form.get('latitude') ? Number(form.get('latitude')) : null, longitude: form.get('longitude') ? Number(form.get('longitude')) : null,
         startsAt: startsAt ? new Date(startsAt).toISOString() : null,
         endsAt: endsAt ? new Date(endsAt).toISOString() : null,
       } });
@@ -104,7 +108,7 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
     { href: `/competitions/${competition.id}/contestants`, title: 'Thí sinh', description: 'Thêm hoặc xem danh sách dự thi.', detail: `${competition._count.contestants} thí sinh`, icon: 'trophy' },
   ];
   function cancelDetailsEdit() {
-    setName(competition.name); setDescription(competition.description ?? ''); setOrganizingUnit(competition.organizingUnit ?? ''); setLocation(competition.location ?? ''); setStartsAt(toDateTimeInput(competition.startsAt)); setEndsAt(toDateTimeInput(competition.endsAt)); setShowCompetitionDetails(false);
+    setName(competition.name); setDescription(competition.description ?? ''); setOrganizingUnit(competition.organizingUnit ?? ''); setStartsAt(toDateTimeInput(competition.startsAt)); setEndsAt(toDateTimeInput(competition.endsAt)); setShowCompetitionDetails(false);
   }
   return <div className="page-section competition-overview-content">
     {notice && <Notice tone="success">{notice}</Notice>}{error && <Notice tone="error">{error}</Notice>}
@@ -121,14 +125,15 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
       {showCompetitionDetails ? <form className="form-stack" onSubmit={saveDetails}>
         <label className="field-label">Tên cuộc thi<input className="field-input" value={name} onChange={(event) => setName(event.target.value)} required minLength={3} maxLength={180} /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} /></label>
-        <div className="form-grid"><label className="field-label">Đơn vị tổ chức<input className="field-input" value={organizingUnit} onChange={(event) => setOrganizingUnit(event.target.value)} maxLength={180} /></label><label className="field-label">Địa điểm / đường dẫn<input className="field-input" value={location} onChange={(event) => setLocation(event.target.value)} maxLength={240} /></label></div>
+        <label className="field-label">Đơn vị tổ chức<input className="field-input" value={organizingUnit} onChange={(event) => setOrganizingUnit(event.target.value)} maxLength={180} /></label>
+        <AttendanceLocationPicker venue initialLocation={competition.location ?? ''} latitude={competition.latitude == null ? null : Number(competition.latitude)} longitude={competition.longitude == null ? null : Number(competition.longitude)} />
         <div className="form-grid"><label className="field-label">Ngày bắt đầu<input className="field-input" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></label><label className="field-label">Ngày kết thúc<input className="field-input" type="datetime-local" value={endsAt} onChange={(event) => setEndsAt(event.target.value)} /></label></div>
         <div className="form-actions"><button className="button primary-button" disabled={busy}>{busy ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
       </form> : <dl className="competition-info-readonly">
         <div><dt>Tên cuộc thi</dt><dd>{competition.name}</dd></div>
         <div><dt>Mô tả</dt><dd>{competition.description || 'Chưa có mô tả'}</dd></div>
         <div><dt>Đơn vị tổ chức</dt><dd>{competition.organizingUnit || 'Chưa thiết lập'}</dd></div>
-        <div><dt>Địa điểm / đường dẫn</dt><dd>{competition.location || 'Chưa thiết lập'}</dd></div>
+        <div><dt>Địa điểm / đường dẫn</dt><dd>{competition.location || (competition.latitude != null ? 'Vị trí đã ghim' : 'Chưa thiết lập')}{competition.latitude != null && competition.longitude != null && <> · <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(competition.latitude + ',' + competition.longitude)}`} target="_blank" rel="noreferrer">Xem bản đồ</a></>}</dd></div>
         <div><dt>Ngày bắt đầu</dt><dd>{competition.startsAt ? formatDateTime(competition.startsAt) : 'Chưa thiết lập'}</dd></div>
         <div><dt>Ngày kết thúc</dt><dd>{competition.endsAt ? formatDateTime(competition.endsAt) : 'Chưa thiết lập'}</dd></div>
       </dl>}
@@ -498,18 +503,21 @@ function ScoreStatus({ id, round, refreshCompetition }: { id: string; round: Rou
     try { await api(`/api/competitions/${id}/results`, { method: 'POST', body: { action: 'reopen-score', scoreSheetId, reason } }); setNotice(`Đã mở lại phiếu ${row.entry.code} của ${judgeName}.`); await load(); await refreshCompetition(); }
     catch (reasonError) { setError(errorText(reasonError)); }
   }
-  const totalSubmitted = rows?.reduce((sum, row) => sum + row.submittedCount, 0) ?? 0;
+  const entryId = useSearchParams().get('entry');
+  const visibleRows = rows?.filter((row) => !entryId || row.entry.id === entryId) ?? [];
+  const totalSubmitted = rows?.reduce((sum, row) => sum + Math.min(row.submittedCount, row.requiredCount), 0) ?? 0;
   const totalNeeded = (rows?.length ?? 0) * round.requiredJudgeCount;
   const totalAssigned = rows?.reduce((sum, row) => sum + row.assignedCount, 0) ?? 0;
   return <SectionCard title="Trạng thái phiếu điểm" subtitle={`Cần ${round.requiredJudgeCount} giám khảo nộp cho mỗi lượt thi`}>
     {error && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
     {rows === null ? (error ? <button className="button secondary-button" onClick={() => { setError(''); void load(); }}>Tải lại phiếu điểm</button> : <Loading />) : <>
       <div className="pill-row" style={{ marginBottom: 15 }}><span className="metric-chip">Đã phân công {totalAssigned}/{totalNeeded} vị trí</span><span className="metric-chip">Đã nộp {totalSubmitted}/{totalNeeded} phiếu yêu cầu</span><span className="metric-chip">Còn thiếu {Math.max(0, totalNeeded - totalSubmitted)}</span></div>
-      {rows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>LƯỢT THI</th><th>GIÁM KHẢO</th><th>TRẠNG THÁI</th><th>ĐIỂM</th><th>THAO TÁC</th></tr></thead><tbody>{rows.flatMap((row) => {
+      {entryId && <p className="field-help"><Link href={`/competitions/${id}/scores`}>← Xem tất cả lượt thi</Link></p>}
+      {visibleRows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>LƯỢT THI</th><th>GIÁM KHẢO</th><th>TRẠNG THÁI</th><th>ĐIỂM</th><th>THAO TÁC</th></tr></thead><tbody>{visibleRows.flatMap((row) => {
         const judgeRows = row.judges.map((judge) => <tr key={`${row.entry.id}-${judge.id}`}><td data-label="Lượt thi"><strong>{row.entry.code}</strong><div className="field-help">{row.entry.name}</div></td><td data-label="Giám khảo">{judge.name}</td><td data-label="Trạng thái"><StatusPill value={judge.status === 'MISSING' ? 'DRAFT' : judge.status} />{judge.status === 'MISSING' && <span className="field-help"> Chưa có phiếu</span>}</td><td data-label="Điểm">{judge.totalScore === null ? '—' : judge.totalScore.toFixed(round.roundingPrecision)}</td><td data-label="Thao tác">{judge.scoreSheetId && (judge.status === 'SUBMITTED' || (round._count.snapshots > 0 && judge.status === 'DRAFT')) ? <button className="button secondary-button small-button" onClick={() => void reopen(row, judge.name, judge.scoreSheetId!)}>Mở lại</button> : '—'}</td></tr>);
         const emptySlots = Array.from({ length: Math.max(0, row.requiredCount - row.assignedCount) }, (_, index) => <tr key={`${row.entry.id}-missing-${index}`}><td data-label="Lượt thi"><strong>{row.entry.code}</strong><div className="field-help">{row.entry.name}</div></td><td data-label="Giám khảo">Chưa phân công</td><td data-label="Trạng thái"><StatusPill value="MISSING" /></td><td data-label="Điểm">—</td><td data-label="Thao tác">—</td></tr>);
         return [...judgeRows, ...emptySlots];
-      })}</tbody></table></div> : <EmptyState title="Chưa có thí sinh" description="Thêm thí sinh và giám khảo trước khi theo dõi phiếu chấm." />}
+      })}</tbody></table></div> : <EmptyState title={entryId ? "Không tìm thấy lượt thi" : "Chưa có thí sinh"} description={entryId ? "Mở danh sách để chọn lại lượt thi." : "Thêm thí sinh và giám khảo trước khi theo dõi phiếu chấm."} />}
     </>}
     {textPromptDialog}
   </SectionCard>;
@@ -517,10 +525,21 @@ function ScoreStatus({ id, round, refreshCompetition }: { id: string; round: Rou
 
 type ResultRow = { entryId: string; entryCode: string; title: string | null; contestant: string; organization: string | null; totalScore: number | null; rank: number | null; outcome: 'PASS' | 'FAIL'; submittedCount: number; requiredCount: number; judges: { judge: string; score: number | null; outcome?: string | null; details?: { criterionId: string; criterion: string; score: number | null; displayValue: string }[] }[] };
 
+function resultSearchText(text: string) {
+  return text.toLocaleLowerCase('vi-VN').normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd');
+}
+
 function Results({ id, round, reload, canManage }: { id: string; round: Round; reload: () => void; canManage: boolean }) {
   const { confirm, dialog: confirmationDialog } = useConfirmDialog();
   const { promptText, dialog: textPromptDialog } = useTextPromptDialog();
   const [rows, setRows] = useState<ResultRow[] | null>(null);
+  const [search, setSearch] = useState('');
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  const query = resultSearchText(search.trim());
+  const visibleRows = (rows ?? []).filter((row) =>
+    (!canManage || !onlyMissing || row.submittedCount < row.requiredCount)
+    && resultSearchText(`${row.entryCode} ${row.contestant}`).includes(query),
+  );
   const [missing, setMissing] = useState<{ entryId: string; entryCode: string; displayName: string; submittedCount: number; requiredCount: number }[]>([]);
   const [snapshot, setSnapshot] = useState<{ id: string; version: number; published: boolean; lockedAt: string; lockedByName?: string; policy?: { anonymous: boolean; requiredJudgeCount: number; publishJudgeScores: boolean }; data: ResultRow[] } | null>(null);
   const [error, setError] = useState('');
@@ -539,8 +558,7 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
     let reason: string | null = null;
     if (actionName === 'lock' && missing.length) {
       if (!round.allowAdvanceWithGaps) return;
-      const missingList = missing.map((item) => `${item.entryCode} (${item.submittedCount}/${item.requiredCount})`).join(', ');
-      reason = await promptText({ title: 'Khóa kết quả còn thiếu phiếu?', description: `Thiếu phiếu ở: ${missingList}. Điểm của các lượt này sẽ là một phần kết quả snapshot. Ghi lý do ngoại lệ; lý do sẽ vào nhật ký.`, label: 'Lý do (tối thiểu 10 ký tự)', minLength: 10, maxLength: 2000, submitLabel: 'Ghi nhận và khóa' });
+      reason = await promptText({ title: 'Khóa kết quả còn thiếu phiếu?', description: `Còn ${missing.length.toLocaleString('vi-VN')} lượt thi thiếu phiếu. Hệ thống sẽ khóa theo số phiếu hiện có và ghi lý do vào nhật ký.`, label: 'Lý do (tối thiểu 10 ký tự)', minLength: 10, maxLength: 2000, submitLabel: 'Ghi nhận và khóa' });
       if (!reason) return;
     } else if (actionName === 'lock') {
       const accepted = await confirm({ title: 'Khóa kết quả cuộc thi?', description: 'Hệ thống lưu snapshot bất biến theo rubric, cách tổng hợp, quy tắc đồng điểm và chính sách ẩn danh hiện tại. Sau đó cần mở lại phiếu bằng lý do để tạo phiên bản mới.', confirmLabel: 'Khóa snapshot' });
@@ -553,20 +571,22 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
   }
   return <div className="page-section">
     {error && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
-    <SectionCard title={canManage ? `Kết quả` : `Kết quả đã công bố`} subtitle={canManage ? `Tổng hợp ${round.aggregateMethod === 'MEDIAN' ? 'trung vị' : 'trung bình cộng'} · làm tròn ${round.roundingPrecision} chữ số · ${round.tieBreakMethod === 'CRITERIA_PRIORITY' ? 'so tiêu chí theo thứ tự ưu tiên khi đồng điểm' : 'đồng hạng khi bằng điểm tổng'}.` : 'Bản kết quả chỉ đọc do ban tổ chức công bố.'} action={snapshot?.published && rows?.length ? <a className="button secondary-button small-button" href={`/api/competitions/${id}/results?format=csv`}>↓ Tải CSV</a> : undefined}>
+    <SectionCard title={canManage ? `Kết quả` : `Kết quả đã công bố`} subtitle={canManage ? `Tổng hợp ${round.aggregateMethod === 'MEDIAN' ? 'trung vị' : 'trung bình cộng'} · làm tròn ${round.roundingPrecision} chữ số · ${round.tieBreakMethod === 'CRITERIA_PRIORITY' ? 'so tiêu chí theo thứ tự ưu tiên khi đồng điểm' : 'đồng hạng khi bằng điểm tổng'}.` : 'Bản kết quả chỉ đọc do ban tổ chức công bố.'} action={snapshot?.published && rows?.length ? <ResultExportDialog competitionId={id} /> : undefined}>
       {rows === null ? <Loading /> : <>
         <div className="toolbar"><div className="pill-row"><span className="metric-chip">{rows.length} lượt thi</span>{snapshot && <span className="metric-chip">Phiên bản {snapshot.version}</span>}<span className="metric-chip">{snapshot?.published ? 'Đã công bố' : snapshot ? 'Chưa công bố' : 'Chưa khóa'}</span></div>{canManage && (snapshot ? !snapshot.published && <button className="button primary-button small-button" disabled={busy} onClick={() => void action('publish')}>{busy ? 'Đang xử lý…' : 'Công bố kết quả'}</button> : <button className="button primary-button small-button" disabled={busy || rows.length === 0 || (missing.length > 0 && !round.allowAdvanceWithGaps)} onClick={() => void action('lock')}>{busy ? 'Đang khóa…' : 'Khóa kết quả'}</button>)}</div>
         {snapshot && <details className="results-snapshot-details"><summary>Chi tiết công bố</summary><p>Khóa bởi {snapshot.lockedByName || '—'} · {formatDateTime(snapshot.lockedAt)}</p><p>{snapshot.policy?.anonymous ? 'Ẩn danh' : 'Hiện danh tính'} · {snapshot.policy?.publishJudgeScores ? 'Hiển thị điểm từng giám khảo trong bản công bố' : 'Ẩn điểm từng giám khảo trong bản công bố'}</p></details>}
         {canManage && missing.length > 0 && <Notice tone="warning">
           <strong>{missing.length.toLocaleString('vi-VN')} lượt thi chưa đủ phiếu chấm.</strong>{' '}
           {round.allowAdvanceWithGaps ? 'Có thể khóa ngoại lệ sau khi ghi lý do.' : 'Cần đủ phiếu trước khi khóa kết quả.'}
-          <details className="results-missing">
-            <summary>Xem các lượt thiếu phiếu</summary>
-            <ul>{missing.map((item) => <li key={item.entryCode}>{item.entryCode} · {item.submittedCount}/{item.requiredCount} phiếu</li>)}</ul>
-          </details>
+
         </Notice>}
         {!canManage && !snapshot?.published && <Notice tone="info">Kết quả chưa được ban tổ chức công bố.</Notice>}
-        {rows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>HẠNG</th><th>MÃ</th><th>THÍ SINH / ĐỘI</th><th>ĐIỀU KIỆN</th><th>ĐIỂM TỔNG</th><th>PHIẾU</th><th>CHI TIẾT GIÁM KHẢO</th></tr></thead><tbody>{rows.map((row) => <tr key={row.entryId}><td data-label="Hạng"><span className="result-rank">{row.rank ?? '—'}</span></td><td data-label="Mã"><strong>{row.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{row.contestant}</strong><div className="field-help">{row.title || row.organization || ''}</div></td><td data-label="Điều kiện">{row.submittedCount === 0 ? <span className="field-help">Chưa chấm</span> : <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}</td><td data-label="Điểm tổng"><strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong></td><td data-label="Phiếu">{row.submittedCount}/{row.requiredCount}</td><td data-label="Chi tiết giám khảo"><div className="result-judge-breakdown">{row.judges.map((judge) => <details key={judge.judge}><summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>{judge.details?.length ? <ul>{judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}</ul> : null}</details>)}</div></td></tr>)}</tbody></table></div> : <EmptyState title="Chưa có kết quả" description="Cần thêm lượt thi và phiếu chấm trước khi tổng hợp." />}
+        {rows.length > 0 && <div className="toolbar results-filters">
+          <label className="field-label">Tìm lượt thi<input className="field-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nhập mã hoặc tên thí sinh" /></label>
+          {canManage && <label className="field-label">Tình trạng phiếu<select className="field-input" value={onlyMissing ? 'missing' : 'all'} onChange={(event) => setOnlyMissing(event.target.value === 'missing')}><option value="all">Tất cả</option><option value="missing">Thiếu phiếu</option></select></label>}
+          <span className="field-help" role="status">Hiển thị {visibleRows.length.toLocaleString('vi-VN')} / {rows.length.toLocaleString('vi-VN')} lượt thi</span>
+        </div>}
+        {visibleRows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>HẠNG</th><th>MÃ</th><th>THÍ SINH / ĐỘI</th><th>ĐIỀU KIỆN</th><th>ĐIỂM TỔNG</th><th>PHIẾU</th><th>CHI TIẾT GIÁM KHẢO</th></tr></thead><tbody>{visibleRows.map((row) => <tr key={row.entryId}><td data-label="Hạng"><span className="result-rank">{row.rank ?? '—'}</span></td><td data-label="Mã"><strong>{row.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{row.contestant}</strong><div className="field-help">{row.title || row.organization || ''}</div></td><td data-label="Điều kiện">{row.submittedCount === 0 ? <span className="field-help">Chưa chấm</span> : <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}</td><td data-label="Điểm tổng"><strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong></td><td data-label="Phiếu">{row.submittedCount}/{row.requiredCount}{canManage && row.submittedCount < row.requiredCount && <div><Link href={`/competitions/${id}/scores?entry=${encodeURIComponent(row.entryId)}`} className="text-button" aria-label={`Xem phiếu chấm của ${row.entryCode}`}>Xem phiếu chấm</Link></div>}</td><td data-label="Chi tiết giám khảo"><div className="result-judge-breakdown">{row.judges.map((judge) => <details key={judge.judge}><summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>{judge.details?.length ? <ul>{judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}</ul> : null}</details>)}</div></td></tr>)}</tbody></table></div> : <EmptyState title={rows.length ? "Không tìm thấy lượt thi" : "Chưa có kết quả"} description={rows.length ? "Đổi từ khóa hoặc tình trạng phiếu để tìm lại." : "Cần thêm lượt thi và phiếu chấm trước khi tổng hợp."} />}
       </>}
     </SectionCard>
     {textPromptDialog}{confirmationDialog}

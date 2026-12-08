@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { resultExportResponse, isResultExportFormat } from '@/lib/result-export';
 import { getCurrentUser } from '@/lib/auth';
 import { canManageCompetition, canViewCompetition, unauthorized } from '@/lib/api';
 import { refreshCompetitionStatus } from '@/lib/competition-status';
@@ -30,6 +31,8 @@ export async function GET(request: Request, context: Context) {
     canManageCompetition(user, id),
   ]);
   if (!workspace) return Response.json({ error: 'Không tìm thấy cuộc thi.' }, { status: 404 });
+  const format = new URL(request.url).searchParams.get('format');
+  if (format !== null && !isResultExportFormat(format)) return Response.json({ error: 'Định dạng xuất không được hỗ trợ.' }, { status: 400 });
   const roundId = workspace.id;
   const round = await prisma.competitionRound.findUnique({ where: { id: roundId }, include: { competition: { select: { name: true } }, entries: { where: { status: 'ACTIVE' }, orderBy: { sequence: 'asc' }, include: { contestant: true } } } });
   if (!round) return Response.json({ error: 'Chưa có dữ liệu kết quả cho cuộc thi.' }, { status: 404 });
@@ -45,7 +48,7 @@ export async function GET(request: Request, context: Context) {
       outcome: row.outcome ?? 'PASS' as const,
       judges: policy?.publishJudgeScores ? row.judges.map(({ judge, score }) => ({ judge, score })) : [],
     }));
-    if (new URL(request.url).searchParams.get('format') === 'csv') return csvResponse(rows, round.competition.name);
+    if (format !== null) return resultExportResponse(rows, round.competition.name, format);
     return Response.json({ round: { id: round.id, name: round.name, status: round.status, aggregateMethod: policy?.aggregateMethod ?? round.aggregateMethod, tieBreakMethod: policy?.tieBreakMethod ?? round.tieBreakMethod, roundingPrecision: policy?.roundingPrecision ?? round.roundingPrecision, anonymous: policy?.anonymous ?? true, requiredJudgeCount: policy?.requiredJudgeCount ?? round.requiredJudgeCount, allowAdvanceWithGaps: policy?.allowAdvanceWithGaps ?? round.allowAdvanceWithGaps }, snapshot: { ...snapshot, data: rows, policy, lockedByName: lockedBy?.fullName ?? 'Tài khoản đã bị xóa' }, missing: [] });
   }
   if (!manager) return Response.json({ error: 'Kết quả chưa được công bố.' }, { status: 404 });
@@ -73,7 +76,7 @@ export async function GET(request: Request, context: Context) {
     };
   });
   const rows = applyRanks(rankable, round.tieBreakMethod);
-  if (new URL(request.url).searchParams.get('format') === 'csv') return csvResponse(rows, round.competition.name);
+  if (format !== null) return resultExportResponse(rows, round.competition.name, format);
   return Response.json({ round: { id: round.id, name: round.name, status: round.status, requiredJudgeCount: requiredCount, allowAdvanceWithGaps: round.allowAdvanceWithGaps, tieBreakMethod: round.tieBreakMethod, roundingPrecision: round.roundingPrecision }, rows, missing, snapshot: null });
 }
 
@@ -117,10 +120,9 @@ export async function POST(request: Request, context: Context) {
   if (round.status === 'COMPLETED' && await prisma.resultSnapshot.findFirst({ where: { roundId: round.id } })) return Response.json({ error: 'Kết quả đã khóa. Mở lại phiếu bằng lý do trước khi chốt phiên bản mới.' }, { status: 409 });
   const previousSnapshot = await prisma.resultSnapshot.findFirst({ where: { roundId: round.id }, select: { id: true } });
   if (round.session?.state !== 'COMPLETED' && !(round.session?.state === 'PAUSED' && previousSnapshot)) return Response.json({ error: 'Kết thúc phiên điều phối trước khi khóa kết quả.' }, { status: 409 });
-  const pendingSheets = await prisma.scoreSheet.findMany({ where: { roundId: round.id, status: { in: ['DRAFT', 'REOPENED'] } }, include: { entry: { select: { entryCode: true } }, judge: { select: { fullName: true } } } });
-  if (pendingSheets.length) {
-    const pending = pendingSheets.map((sheet) => `${sheet.entry.entryCode} · ${sheet.judge.fullName}`);
-    return Response.json({ error: `Còn ${pendingSheets.length} bản nháp hoặc phiếu vừa mở lại chưa nộp: ${pending.join(', ')}. Không thể khóa snapshot khi còn công việc này.` }, { status: 409 });
+  const pendingSheetCount = await prisma.scoreSheet.count({ where: { roundId: round.id, status: { in: ['DRAFT', 'REOPENED'] } } });
+  if (pendingSheetCount) {
+    return Response.json({ error: `Còn ${pendingSheetCount} bản nháp hoặc phiếu vừa mở lại chưa nộp. Kiểm tra trang Phiếu chấm trước khi khóa kết quả.` }, { status: 409 });
   }
   const entries = await prisma.competitionEntry.findMany({ where: { roundId: round.id, status: 'ACTIVE' }, orderBy: { sequence: 'asc' }, include: { contestant: true } });
   if (!entries.length) return Response.json({ error: 'Cuộc thi chưa có thí sinh.' }, { status: 409 });
@@ -227,29 +229,4 @@ function applyRanks(rows: RankableResult[], tieBreakMethod: string): ResultRow[]
     previous = row;
   });
   return rows.map(({ tieBreakScores: _tieBreakScores, ...row }) => row);
-}
-
-function csvResponse(rows: ResultRow[], competitionName: string) {
-  const quote = (value: unknown) => {
-    const raw = String(value ?? '');
-    const safe = typeof value === 'string' && /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-    return `"${safe.replaceAll('"', '""')}"`;
-  };
-  const judgeNames = [...new Set(rows.flatMap((row) => row.judges.map((judge) => judge.judge)))].sort((a, b) => a.localeCompare(b, 'vi'));
-  const criteria = [...new Map(rows.flatMap((row) => row.judges.flatMap((judge) => judge.details ?? [])).map((detail) => [detail.criterionId, detail])).values()];
-  const lines = [
-    ['Cuộc thi', 'Hạng', 'Mã dự thi', 'Tên thí sinh', 'Đơn vị', 'Điều kiện', 'Điểm tổng', 'Số phiếu', 'Số phiếu yêu cầu', 'Trạng thái phiếu', ...judgeNames.map((name) => `Tổng · ${name}`), ...judgeNames.flatMap((judge) => criteria.map((criterion) => `${judge} · ${criterion.criterion}`))].map(quote).join(','),
-    ...rows.map((row) => [
-      competitionName, row.rank, row.entryCode, row.contestant, row.organization, row.outcome === 'PASS' ? 'Đạt' : 'Không đạt', row.totalScore,
-      row.submittedCount, row.requiredCount,
-      row.submittedCount >= row.requiredCount ? 'Đủ phiếu' : `Thiếu ${row.requiredCount - row.submittedCount}`,
-      ...judgeNames.map((name) => row.judges.find((judge) => judge.judge === name)?.score ?? ''),
-      ...judgeNames.flatMap((judgeName) => criteria.map((criterion) => row.judges.find((judge) => judge.judge === judgeName)?.details?.find((detail) => detail.criterionId === criterion.criterionId)?.displayValue ?? '')),
-    ].map(quote).join(',')),
-  ];
-  return new Response(`\uFEFF${lines.join('\r\n')}`, { headers: {
-    'content-type': 'text/csv; charset=utf-8',
-    'content-disposition': `attachment; filename="contestflow-results.csv"`,
-    'cache-control': 'no-store',
-  } });
 }
