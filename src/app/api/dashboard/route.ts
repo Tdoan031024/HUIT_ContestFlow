@@ -103,7 +103,7 @@ export async function GET() {
     prisma.competitionRound.findMany({
       where: { competitionId: { in: allCompetitionIds }, sequence: 1 },
       select: {
-        id: true, competitionId: true, name: true, sequence: true, status: true, requiredJudgeCount: true,
+        id: true, competitionId: true, name: true, sequence: true, status: true, requiredJudgeCount: true, allowAdvanceWithGaps: true,
         session: { select: { state: true } },
         activeRubricVersion: { select: { criteria: { select: { id: true } } } },
         entries: { where: { status: 'ACTIVE' }, select: { id: true, entryCode: true, contestant: { select: { displayName: true } } } },
@@ -155,6 +155,10 @@ export async function GET() {
     competitions: competitions.map((competition) => ({
       ...competition,
       progress: progressByCompetition.get(competition.id) ?? progress(0, 0),
+      needsSetup: !(roundByCompetition.get(competition.id) ?? []).some((round) =>
+        round.entries.length > 0 && Boolean(round.activeRubricVersion?.criteria.length)
+        && (round.allowAdvanceWithGaps || new Set(round.assignments.map((assignment) => assignment.userId)).size >= round.requiredJudgeCount),
+      ),
       rounds: (roundByCompetition.get(competition.id) ?? []).map((round) => ({ ...round, _count: { entries: round.entries.length, scoreSheets: round.scoreSheets.length, assignments: round.assignments.length } })),
     })),
     activities,

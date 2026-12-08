@@ -37,6 +37,7 @@ const routeSections = [
 type SectionKey = typeof routeSections[number][0];
 
 export function CompetitionWorkspace({ id, section }: { id: string; section: string }) {
+  const params = useSearchParams();
   const [competition, setCompetition] = useState<Competition | null>(null);
   const [canManage, setCanManage] = useState(false);
   const [error, setError] = useState('');
@@ -62,8 +63,19 @@ export function CompetitionWorkspace({ id, section }: { id: string; section: str
   if (!competition) return <EmptyState title="Không tìm thấy cuộc thi" description={error} action={<Link className="button secondary-button" href="/competitions">Về danh sách cuộc thi</Link>} />;
 
   const currentSectionLabel = routeSections.find(([key]) => key === currentSection)?.[1] ?? 'Cuộc thi';
+  const resultFilters = new URLSearchParams();
+  for (const key of ['q', 'missing']) {
+    const value = params.get(key);
+    if (value) resultFilters.set(key, value);
+  }
+  const backToResults = currentSection === 'scores' && params.get('from') === 'results';
+  const backHref = backToResults
+    ? `/competitions/${id}/results${resultFilters.size ? `?${resultFilters}` : ''}`
+    : currentSection === 'overview' ? '/competitions' : `/competitions/${id}`;
+  const backLabel = backToResults ? 'Quay lại kết quả' : currentSection === 'overview'
+    ? 'Quay lại danh sách cuộc thi' : 'Quay lại tổng quan cuộc thi';
   return <div className={`competition-workspace-page${currentSection === 'overview' ? ' competition-overview-page' : ''}`}>
-    <PageHeader className="competition-workspace-heading" title={currentSectionLabel} titleAction={currentSection === 'rubric' && canManage ? <button className="button secondary-button rubric-guide-trigger" type="button" aria-haspopup="dialog" onClick={() => setRubricGuideOpen(true)}>Hướng dẫn</button> : undefined} action={<Link className="button secondary-button competition-back-button" href={currentSection === 'overview' ? '/competitions' : `/competitions/${id}`} aria-label={currentSection === 'overview' ? 'Quay lại danh sách cuộc thi' : 'Quay lại tổng quan cuộc thi'} title={currentSection === 'overview' ? 'Quay lại danh sách cuộc thi' : 'Quay lại tổng quan cuộc thi'}><Icon name="arrow-left" size={19} /></Link>} />
+    <PageHeader className="competition-workspace-heading" title={currentSectionLabel} titleAction={currentSection === 'rubric' && canManage ? <button className="button secondary-button rubric-guide-trigger" type="button" aria-haspopup="dialog" onClick={() => setRubricGuideOpen(true)}>Hướng dẫn</button> : undefined} action={<Link className="button secondary-button competition-back-button" href={backHref} aria-label={backLabel} title={backLabel}><Icon name="arrow-left" size={19} /></Link>} />
     {currentSection === 'rubric' && <Dialog open={rubricGuideOpen} title="Hướng dẫn tính điểm" description="Cách hệ thống tổng hợp điểm từ các tiêu chí." onClose={() => setRubricGuideOpen(false)} className="rubric-guide-dialog">
       <div className="rubric-guide-content"><p>Điểm cuối là trung bình có tính hệ số của các tiêu chí.</p><div><strong>Ví dụ</strong><p>Tiêu chí có hệ số 2 ảnh hưởng gấp đôi tiêu chí có hệ số 1. Bạn không cần cộng các hệ số thành 100.</p></div></div>
     </Dialog>}
@@ -174,21 +186,16 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   const [pendingCsv, setPendingCsv] = useState('');
   const [csvMenuOpen, setCsvMenuOpen] = useState(false);
   const csvMenuRef = useRef<HTMLDivElement>(null);
+  const csvTriggerRef = useRef<HTMLButtonElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!csvMenuOpen) return;
     function handlePointerDown(event: PointerEvent) {
       if (!csvMenuRef.current?.contains(event.target as Node)) setCsvMenuOpen(false);
     }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setCsvMenuOpen(false);
-    }
+    csvMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
     document.addEventListener('pointerdown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('pointerdown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
   }, [csvMenuOpen]);
   async function load() {
     try { const result = await api<{ contestants: ContestantItem[] }>(`/api/competitions/${id}/contestants`); setItems(result.contestants); }
@@ -264,10 +271,10 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   }
   const orderedEntries = [...(items ?? []).flatMap((item) => item.entries)].sort((a, b) => a.sequence - b.sequence);
   const contestantByEntry = new Map((items ?? []).flatMap((item) => item.entries.map((entry) => [entry.id, item] as const)));
-  const normalizedSearch = search.trim().toLocaleLowerCase('vi');
+  const normalizedSearch = resultSearchText(search.trim());
   const filteredEntries = orderedEntries.filter((entry) => {
     const contestant = contestantByEntry.get(entry.id);
-    const haystack = `${entry.entryCode} ${entry.title ?? ''} ${contestant?.displayName ?? ''} ${contestant?.organization ?? ''} ${contestant?.email ?? ''}`.toLocaleLowerCase('vi');
+    const haystack = resultSearchText(`${entry.entryCode} ${entry.title ?? ''} ${contestant?.displayName ?? ''} ${contestant?.organization ?? ''} ${contestant?.email ?? ''}`);
     return !normalizedSearch || haystack.includes(normalizedSearch);
   });
   const submittedSheets = orderedEntries.reduce((count, entry) => count + entry._count.scoreSheets, 0);
@@ -275,8 +282,33 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   return <><div className="contestant-page">
     {error && !formOpen && !csvPreview && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
     {dataLocked && <Notice tone="warning">Danh sách đã khóa vì hoạt động chấm đã bắt đầu. Lịch sử điểm được giữ nguyên.</Notice>}
-    <SectionCard title="Danh sách dự thi" subtitle={`${orderedEntries.length} thí sinh · ${submittedSheets} phiếu chấm`} action={<div className="contestant-heading-actions"><button className="button primary-button small-button" type="button" disabled={dataLocked} onClick={() => { setEditing(null); setError(''); setFormOpen(true); }}>＋ Thêm thí sinh</button><div className="contestant-csv-menu" ref={csvMenuRef}><button className="button secondary-button small-button contestant-csv-trigger" type="button" disabled={importing || dataLocked} aria-haspopup="menu" aria-expanded={csvMenuOpen} onClick={() => setCsvMenuOpen((open) => !open)}>CSV <Icon name="chevron-down" size={13} /></button>{csvMenuOpen && <div className="contestant-csv-popover" role="menu" aria-label="Tác vụ CSV"><button type="button" role="menuitem" onClick={downloadCsvTemplate}><span aria-hidden="true">↓</span><span><strong>Tải file mẫu</strong><small>Mẫu 5 cột để nhập thí sinh</small></span></button><button type="button" role="menuitem" disabled={importing} onClick={() => { setCsvMenuOpen(false); csvInputRef.current?.click(); }}><span aria-hidden="true">↑</span><span><strong>{importing ? 'Đang đọc tệp…' : 'Tải danh sách lên'}</strong><small>Chọn CSV, tối đa 500 dòng</small></span></button></div>}<input ref={csvInputRef} className="sr-only" type="file" accept=".csv,text/csv" disabled={importing || dataLocked} onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ''; }} /></div></div>}>
+    <SectionCard title="Danh sách dự thi" subtitle={`${orderedEntries.length} thí sinh · ${submittedSheets} phiếu chấm`} action={<div className="contestant-heading-actions"><button className="button primary-button small-button" type="button" disabled={dataLocked} onClick={() => { setEditing(null); setError(''); setFormOpen(true); }}>＋ Thêm thí sinh</button><div className="contestant-csv-menu" ref={csvMenuRef} onBlur={(event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setCsvMenuOpen(false);
+    }} onKeyDown={(event) => {
+      if (!csvMenuOpen && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault();
+        setCsvMenuOpen(true);
+        return;
+      }
+      if (!csvMenuOpen) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setCsvMenuOpen(false);
+        csvTriggerRef.current?.focus();
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')];
+      if (!items.length) return;
+      event.preventDefault();
+      const index = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : index < 0 ? (event.key === 'ArrowUp' ? items.length - 1 : 0)
+        : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[next]?.focus();
+    }}><button ref={csvTriggerRef} className="button secondary-button small-button contestant-csv-trigger" type="button" disabled={importing || dataLocked} aria-haspopup="menu" aria-expanded={csvMenuOpen} onClick={() => setCsvMenuOpen((open) => !open)}>CSV <Icon name="chevron-down" size={13} /></button>{csvMenuOpen && <div className="contestant-csv-popover" role="menu" aria-label="Tác vụ CSV"><button type="button" role="menuitem" onClick={() => { downloadCsvTemplate(); csvTriggerRef.current?.focus(); }}><span aria-hidden="true">↓</span><span><strong>Tải file mẫu</strong><small>Mẫu 5 cột để nhập thí sinh</small></span></button><button type="button" role="menuitem" disabled={importing} onClick={() => { setCsvMenuOpen(false); csvTriggerRef.current?.focus(); csvInputRef.current?.click(); }}><span aria-hidden="true">↑</span><span><strong>{importing ? 'Đang đọc tệp…' : 'Tải danh sách lên'}</strong><small>Chọn CSV, tối đa 500 dòng</small></span></button></div>}<input ref={csvInputRef} hidden type="file" accept=".csv,text/csv" disabled={importing || dataLocked} onChange={(event) => { void importFile(event.target.files?.[0]); event.target.value = ''; }} /></div></div>}>
       <label className="contestant-search"><Icon name="search" size={18} /><span className="sr-only">Tìm thí sinh</span><input className="field-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tìm tên, mã dự thi hoặc đơn vị…" /></label>
+      {normalizedSearch && items && <p className="field-help" role="status">Hiển thị {filteredEntries.length} / {orderedEntries.length} thí sinh</p>}
       {!items ? (error ? <button className="button secondary-button" onClick={() => { setError(''); void load(); }}>Tải lại danh sách</button> : <Loading />) : !orderedEntries.length ? <EmptyState title="Chưa có thí sinh" description="Dùng nút Thêm thí sinh hoặc menu CSV phía trên để bắt đầu." /> : !filteredEntries.length ? <EmptyState title="Không tìm thấy thí sinh" description="Thử tìm theo tên, mã dự thi hoặc đơn vị khác." action={<button className="button secondary-button" type="button" onClick={() => setSearch('')}>Xóa tìm kiếm</button>} /> : <div className="contestant-entry-list">{filteredEntries.map((entry) => {
         const item = contestantByEntry.get(entry.id)!;
         const index = orderedEntries.findIndex((candidate) => candidate.id === entry.id);
@@ -392,7 +424,16 @@ function Judges({ id, round, refreshCompetition }: { id: string; round: Round; r
       <div className="judge-picker-search"><Icon name="search" /><input className="field-input" type="search" value={judgeQuery} onChange={(event) => setJudgeQuery(event.target.value)} placeholder="Tìm tên hoặc tài khoản" aria-label="Tìm giám khảo" /></div>
       {error && <Notice tone="error">{error}</Notice>}
       {availableJudges.length > 0 && <div className="judge-picker-count" aria-live="polite">{filteredJudges.length} trong {availableJudges.length} có thể thêm{selectedJudgeIds.length > 0 ? ` · ${selectedJudgeIds.length} đã chọn` : ''}</div>}
-      <div className="judge-picker-results" role="listbox" aria-label="Danh sách giám khảo chưa tham gia cuộc thi">
+      <div className="judge-picker-results" role="listbox" aria-label="Danh sách giám khảo chưa tham gia cuộc thi" aria-multiselectable="true" onKeyDown={(event) => {
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        const options = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)')];
+        const index = options.indexOf(document.activeElement as HTMLButtonElement);
+        if (index < 0) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1
+          : Math.max(0, Math.min(options.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
+        options[next]?.focus();
+      }}>
         {filteredJudges.length ? filteredJudges.map((judge) => {
           const selected = selectedJudgeIds.includes(judge.id);
           return <button className={`judge-picker-option${selected ? ' is-selected' : ''}`} key={judge.id} type="button" role="option" aria-selected={selected} disabled={busy} onClick={() => toggleJudge(judge.id)}>
@@ -533,8 +574,23 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
   const { confirm, dialog: confirmationDialog } = useConfirmDialog();
   const { promptText, dialog: textPromptDialog } = useTextPromptDialog();
   const [rows, setRows] = useState<ResultRow[] | null>(null);
-  const [search, setSearch] = useState('');
-  const [onlyMissing, setOnlyMissing] = useState(false);
+  const params = useSearchParams();
+  const search = params.get('q') ?? '';
+  const onlyMissing = params.get('missing') === '1';
+
+  function updateFilter(key: string, value: string) {
+    const url = new URL(window.location.href);
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+    window.history.replaceState(null, '', url);
+  }
+
+  function scoreHref(entryId: string) {
+    const filters = new URLSearchParams({ entry: entryId, from: 'results' });
+    if (search) filters.set('q', search);
+    if (onlyMissing) filters.set('missing', '1');
+    return `/competitions/${id}/scores?${filters}`;
+  }
   const query = resultSearchText(search.trim());
   const visibleRows = (rows ?? []).filter((row) =>
     (!canManage || !onlyMissing || row.submittedCount < row.requiredCount)
@@ -582,11 +638,11 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
         </Notice>}
         {!canManage && !snapshot?.published && <Notice tone="info">Kết quả chưa được ban tổ chức công bố.</Notice>}
         {rows.length > 0 && <div className="toolbar results-filters">
-          <label className="field-label">Tìm lượt thi<input className="field-input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nhập mã hoặc tên thí sinh" /></label>
-          {canManage && <label className="field-label">Tình trạng phiếu<select className="field-input" value={onlyMissing ? 'missing' : 'all'} onChange={(event) => setOnlyMissing(event.target.value === 'missing')}><option value="all">Tất cả</option><option value="missing">Thiếu phiếu</option></select></label>}
+          <label className="field-label">Tìm lượt thi<input className="field-input" type="search" value={search} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Nhập mã hoặc tên thí sinh" /></label>
+          {canManage && <label className="field-label">Tình trạng phiếu<select className="field-input" value={onlyMissing ? 'missing' : 'all'} onChange={(event) => updateFilter('missing', event.target.value === 'missing' ? '1' : '')}><option value="all">Tất cả</option><option value="missing">Thiếu phiếu</option></select></label>}
           <span className="field-help" role="status">Hiển thị {visibleRows.length.toLocaleString('vi-VN')} / {rows.length.toLocaleString('vi-VN')} lượt thi</span>
         </div>}
-        {visibleRows.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>HẠNG</th><th>MÃ</th><th>THÍ SINH / ĐỘI</th><th>ĐIỀU KIỆN</th><th>ĐIỂM TỔNG</th><th>PHIẾU</th><th>CHI TIẾT GIÁM KHẢO</th></tr></thead><tbody>{visibleRows.map((row) => <tr key={row.entryId}><td data-label="Hạng"><span className="result-rank">{row.rank ?? '—'}</span></td><td data-label="Mã"><strong>{row.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{row.contestant}</strong><div className="field-help">{row.title || row.organization || ''}</div></td><td data-label="Điều kiện">{row.submittedCount === 0 ? <span className="field-help">Chưa chấm</span> : <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}</td><td data-label="Điểm tổng"><strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong></td><td data-label="Phiếu">{row.submittedCount}/{row.requiredCount}{canManage && row.submittedCount < row.requiredCount && <div><Link href={`/competitions/${id}/scores?entry=${encodeURIComponent(row.entryId)}`} className="text-button" aria-label={`Xem phiếu chấm của ${row.entryCode}`}>Xem phiếu chấm</Link></div>}</td><td data-label="Chi tiết giám khảo"><div className="result-judge-breakdown">{row.judges.map((judge) => <details key={judge.judge}><summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>{judge.details?.length ? <ul>{judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}</ul> : null}</details>)}</div></td></tr>)}</tbody></table></div> : <EmptyState title={rows.length ? "Không tìm thấy lượt thi" : "Chưa có kết quả"} description={rows.length ? "Đổi từ khóa hoặc tình trạng phiếu để tìm lại." : "Cần thêm lượt thi và phiếu chấm trước khi tổng hợp."} />}
+        {visibleRows.length ? <><p className="field-help results-scroll-hint" id="results-scroll-hint">Cuộn ngang để xem tất cả cột.</p><div className="table-wrap results-table-scroll" role="region" aria-label="Bảng kết quả" aria-describedby="results-scroll-hint" tabIndex={0}><table className="data-table"><thead><tr><th>HẠNG</th><th>MÃ</th><th>THÍ SINH / ĐỘI</th><th>ĐIỀU KIỆN</th><th>ĐIỂM TỔNG</th><th>PHIẾU</th><th>CHI TIẾT GIÁM KHẢO</th></tr></thead><tbody>{visibleRows.map((row) => <tr key={row.entryId}><td data-label="Hạng"><span className="result-rank">{row.rank ?? '—'}</span></td><td data-label="Mã"><strong>{row.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{row.contestant}</strong><div className="field-help">{row.title || row.organization || ''}</div></td><td data-label="Điều kiện">{row.submittedCount === 0 ? <span className="field-help">Chưa chấm</span> : <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}</td><td data-label="Điểm tổng"><strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong></td><td data-label="Phiếu">{row.submittedCount}/{row.requiredCount}{canManage && row.submittedCount < row.requiredCount && <div><Link href={scoreHref(row.entryId)} className="text-button" aria-label={`Xem phiếu chấm của ${row.entryCode}`}>Xem phiếu chấm</Link></div>}</td><td data-label="Chi tiết giám khảo"><div className="result-judge-breakdown">{row.judges.map((judge) => <details key={judge.judge}><summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>{judge.details?.length ? <ul>{judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}</ul> : null}</details>)}</div></td></tr>)}</tbody></table></div></> : <EmptyState title={rows.length ? "Không tìm thấy lượt thi" : "Chưa có kết quả"} description={rows.length ? "Đổi từ khóa hoặc tình trạng phiếu để tìm lại." : "Cần thêm lượt thi và phiếu chấm trước khi tổng hợp."} />}
       </>}
     </SectionCard>
     {textPromptDialog}{confirmationDialog}

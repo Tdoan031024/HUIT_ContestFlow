@@ -6,7 +6,7 @@ import './globals.css';
 import './workspace.css';
 
 export const metadata: Metadata = {
-  title: 'HUIT ContestFlow | Quản lý cuộc thi',
+  title: 'Tổng quan | HUIT ContestFlow',
   description: 'HUIT ContestFlow — nền tảng quản lý cuộc thi và chấm điểm trực tuyến.',
 };
 
