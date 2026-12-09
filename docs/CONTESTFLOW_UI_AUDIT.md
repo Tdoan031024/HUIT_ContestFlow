@@ -217,6 +217,43 @@ Ca hồi quy Tổng quan trả về 50% (1/2), vẫn hiện việc cần xử l�
 - Ảnh trạng thái ban đầu, menu Giám khảo mở và hàng Kết quả nhận focus ở 390 px nằm trong `../.tmp/theme-regression-light/` và `../.tmp/theme-regression-dark/`. Ảnh chụp lại sau bản sửa nằm trong `../.tmp/theme-final-light/` và `../.tmp/theme-final-dark/`, gồm Nhật ký, Thí sinh và Giám khảo ở 390 px, Kết quả và Giám khảo ở 768 và 1440 px.
 - Cần kiểm tra tiếp toàn bộ trạng thái hộp thoại và lỗi nhập liệu, các màn còn lại ở tablet/desktop, thứ tự Tab và thiết bị thật.
 
+## Nghiệm thu bản sửa 30 mục
+
+Đo lại trên bản local với tài khoản ban tổ chức, dữ liệu mẫu và viewport giả lập. Các mục kiểm tra bằng quy tắc màu sử dụng bộ kiểm thử token sáng và tối. Bản sửa local cần được triển khai để xác minh lại trên production.
+
+| Mục | Thay đổi | Bằng chứng kiểm tra |
+| --- | --- | --- |
+| 1 | Giữ cột form điểm danh thu nhỏ đúng kích thước. | Hộp thoại tràn ngang 0 px ở 320, 390 và 768 px. |
+| 2 | Giới hạn menu CSV theo khung nút trên mobile. | Mép menu nằm trong viewport ở 320, 390, 768 và 1440 px. |
+| 3 | Chuyển liên kết Phiếu chấm vào ô nhận diện thí sinh. | Hiển thị toàn bộ liên kết ở 768 px. |
+| 4 | Đưa nút gửi ra khỏi vùng cuộn và cuộn trường đang nhận focus vào vùng nhìn. | Tab qua Tên, Mô tả, Địa điểm và Bắt đầu ở 390 × 380 px. Điểm giữa từng trường nhận focus đều nhìn thấy. |
+| 5 | Áp dụng màu theo giao diện cho nút zoom bản đồ. | Hai ký hiệu đạt 7,71:1 ở chế độ tối. |
+| 6 | Dùng màu chữ phụ cho badge trạng thái nháp. | Badge đạt 4,82:1 ở chế độ sáng. |
+| 7 | Thêm nút xóa tìm kiếm hoặc bộ lọc ở trạng thái rỗng. | Thử từ khóa không khớp rồi xóa ở Giám khảo và Kết quả. |
+| 8 | Dùng màu chữ và nền theo giao diện cho nút đổi thứ tự. | Nút đang bật đạt 13,36:1 trong giao diện tối trên cuộc thi QA. |
+| 9 | Dùng màu chữ và màu cảnh báo theo giao diện cho nút Gỡ. | Nút đạt 13,36:1 ở chế độ tối. Chữ và nền sáng dùng cặp token đã qua kiểm thử. |
+| 10 | Dùng màu chữ phụ cho dòng đếm trong bộ chọn giám khảo. | Dòng đếm đạt 5,63:1 ở chế độ sáng và 6,49:1 ở chế độ tối. |
+| 11 | Dùng màu chữ phụ cho thông báo giám khảo chưa làm phiếu. | Dòng thông báo đạt 5,56:1 ở chế độ tối. Trường hợp sáng dùng màu chữ phụ đã kiểm thử trên nền thông báo. |
+| 12 | Tăng tương phản dòng tiến độ cuộc thi. | Nội dung dòng tiến độ đạt 5,28:1 ở chế độ sáng. |
+| 13 | Tăng tương phản mô tả trạng thái rỗng ở Tổng quan. | Kiểm tra quy tắc màu chữ phụ trên nền sáng và tối. |
+| 14 | Hiện hành động yêu cầu liên kết mới khi thiếu token. | Mở trực tiếp trang đặt lại mật khẩu và xác nhận nút trỏ đến trang quên mật khẩu. |
+| 15 | Dùng màu chữ chính cho liên kết quay lại ở trang đặt lại mật khẩu. | Liên kết đạt 13,36:1 ở chế độ tối. |
+| 16 | Tăng tương phản hướng dẫn tài khoản ở Đăng nhập. | Đạt 5,63:1 ở chế độ sáng. |
+| 17 | Tăng tương phản phần chữ phụ thương hiệu. | Hai nhãn đo được 5,05:1 ở chế độ sáng. |
+| 18 | Dùng nền theo giao diện cho phần nội dung tiêu chí. | Nhãn Tên tiêu chí đạt 16,13:1 ở chế độ tối. |
+| 19 | Dùng nền theo giao diện cho cấu hình thang điểm. | Nhãn Điểm thấp nhất đạt 13,36:1 ở chế độ tối. |
+| 20 | Áp dụng màu theo giao diện cho nhãn và nền checkbox tiêu chí. | Nhãn Bắt buộc nhận xét đạt 13,36:1 ở chế độ tối. |
+| 21 | Tăng tương phản nhãn thống kê hồ sơ giám khảo. | Nhãn đạt 4,86:1 ở chế độ sáng. |
+| 22 | Hiển thị giờ tiếp nhận theo cùng quy tắc với trang công khai. | Sự kiện bật nhưng đã qua giờ hiển thị Hết giờ điểm danh ở danh sách và chi tiết, trang công khai không nhận lượt. Kiểm thử thêm đúng mốc bắt đầu và kết thúc. |
+| 23 | Dùng màu chữ chính cho số tổng hợp cuộc thi. | Đạt 16,13:1 ở chế độ tối. |
+| 24 | Dùng nền nhấn và màu chữ chính cho badge số kết quả. | Đạt 10,83:1 ở chế độ tối. |
+| 25 | Dùng màu chữ chính cho số thí sinh trên thẻ. | Đạt 13,36:1 ở chế độ tối. |
+| 26 | Dùng màu chữ phụ cho khoảng ngày trên thẻ. | Đạt 6,49:1 ở chế độ tối. |
+| 27 | Tăng tương phản phần mô tả đầu trang mobile. | Phép đo tại Kết quả đạt 4,86:1 ở chế độ sáng. |
+| 28 | Tăng tương phản nhãn phân mục mobile. | Phép đo tại Kết quả đạt 4,86:1 ở chế độ sáng. |
+| 29 | Dùng màu chữ chính cho thông báo tải. | Kiểm tra quy tắc màu của component tải trên nền sáng và tối. |
+| 30 | Dùng màu chữ chính cho ký tự avatar. | Các avatar giám khảo đo được 15,91:1 ở chế độ sáng và 10,83:1 ở chế độ tối. Avatar bản ghi điểm danh dùng cùng cặp token. |
+
 ## Thứ tự xử lý và tiêu chí chốt
 
 1. **P1 trước:** phiếu chấm khi mở bàn phím, bảng Kết quả/Phiếu chấm/Thí sinh ở màn hẹp, dialog sự kiện/CSV, đăng nhập ở 768px.

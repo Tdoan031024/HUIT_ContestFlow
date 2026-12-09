@@ -15,13 +15,23 @@ export function defaultAttendanceInputTime(daysAhead: number, hour: number) {
   return vietnamTime.toISOString().slice(0, 16);
 }
 
-export function attendanceWindowState(event: {
+type AttendanceWindow = {
   status: string;
   checkInStartsAt: string | Date;
   checkInEndsAt: string | Date;
-}, now = Date.now()) {
+};
+
+export function attendanceWindowState(event: AttendanceWindow, now = Date.now()) {
   if (event.status !== 'OPEN') return event.status === 'DRAFT' ? 'pending' : 'closed';
   if (now < new Date(event.checkInStartsAt).getTime()) return 'pending';
   if (now >= new Date(event.checkInEndsAt).getTime()) return 'closed';
   return 'open';
+}
+
+export function attendanceScheduleNotice(event: AttendanceWindow, now = Date.now()) {
+  if (event.status !== 'OPEN') return null;
+  const state = attendanceWindowState(event, now);
+  if (state === 'pending') return 'Chưa đến giờ điểm danh';
+  if (state === 'closed') return 'Hết giờ điểm danh';
+  return null;
 }

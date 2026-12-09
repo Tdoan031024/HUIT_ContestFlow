@@ -43,7 +43,7 @@ export function SectionCard({ title, subtitle, action, children }: { title: stri
   return <section className="surface-card"><div className="surface-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>{children}</section>;
 }
 
-export function Dialog({ open, title, description, onClose, children, className = '' }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; className?: string }) {
+export function Dialog({ open, title, description, onClose, children, footer, className = '' }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -65,7 +65,19 @@ export function Dialog({ open, title, description, onClose, children, className 
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
   >
     <div className="dialog-heading"><div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><button className="icon-button dialog-close" type="button" aria-label="Đóng hộp thoại" onClick={onClose}>×</button></div>
-    <div className="dialog-content">{children}</div>
+    <div className="dialog-content" onFocusCapture={footer ? (event) => {
+      const field = event.target;
+      const content = event.currentTarget;
+      requestAnimationFrame(() => {
+        if (document.activeElement !== field) return;
+        const bounds = content.getBoundingClientRect();
+        const target = field.getBoundingClientRect();
+        if (target.bottom > bounds.bottom || target.top < bounds.top) {
+          field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      });
+    } : undefined}>{children}</div>
+    {footer}
   </dialog>;
 }
 

@@ -91,7 +91,7 @@ export function PasswordRecoveryForm({ mode }: { mode: 'request' | 'reset' }) {
           </form>
         )}
         {mode === 'reset' && token !== null && !validTokenFormat && <Notice tone="error">Liên kết đặt lại mật khẩu không hợp lệ.</Notice>}
-        {mode === 'reset' && !message && token !== null && (!validTokenFormat || error) && <Link className="button secondary-button auth-recovery-login" href="/forgot-password">Yêu cầu liên kết mới</Link>}
+        {mode === 'reset' && !message && (!validTokenFormat || error) && <Link className="button secondary-button auth-recovery-login" href="/forgot-password">Yêu cầu liên kết mới</Link>}
         {mode === 'request' && message && <p className="auth-recovery-footnote">Nếu chưa thấy email sau vài phút, hãy kiểm tra thư mục thư rác hoặc liên hệ Ban tổ chức.</p>}
         {mode === 'request' && sentTo && <div className="auth-recovery-destination"><span>Email nhận hướng dẫn</span><strong>{sentTo}</strong></div>}
         {mode === 'reset' && message && <Link className="button primary-button auth-recovery-login" href="/login">Đăng nhập</Link>}

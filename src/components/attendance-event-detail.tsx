@@ -2,7 +2,7 @@
 
 import { userErrorMessage } from '@/lib/user-error';
 
-import { attendanceInputTime, attendanceTimeToIso } from '@/lib/attendance-time';
+import { attendanceInputTime, attendanceScheduleNotice, attendanceTimeToIso } from '@/lib/attendance-time';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import { useSearchParams } from 'next/navigation';
@@ -231,13 +231,18 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
   if (loading && !event) return <div className="attendance-page"><Link href={listHref} className="text-button">← Danh sách sự kiện</Link><div className="attendance-loading" role="status">Đang tải sự kiện…</div></div>;
   if (!event) return <div className="attendance-page"><PageHeader title="Không tìm thấy sự kiện" description={error} action={<Link href={listHref} className="button secondary-button">Danh sách sự kiện</Link>} />{error && <Notice tone="error">{error}</Notice>}</div>;
 
+  const scheduleNotice = attendanceScheduleNotice(event);
+  const statusClass = scheduleNotice
+    ? 'attendance-status-upcoming'
+    : event.status === 'OPEN' ? 'attendance-status-live' : event.status === 'DRAFT' ? 'attendance-status-draft' : 'attendance-status-complete';
+
   return <div className="attendance-page attendance-detail-page">
     <PageHeader eyebrow="ĐIỂM DANH / SỰ KIỆN" title={event.name} description={`${event.venue} · ${formatDate(event.eventStartsAt)}`} action={<Link href={listHref} className="button secondary-button"><Icon name="arrow-left" size={16} /> Danh sách</Link>} />
     {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => void reload()}>Tải lại</button></Notice>}
     <div className="attendance-detail-toolbar">
       <div className="attendance-toolbar-row">
-        <span className={`attendance-status ${event.status === 'OPEN' ? 'attendance-status-live' : event.status === 'DRAFT' ? 'attendance-status-draft' : 'attendance-status-complete'}`}><i />{statusLabels[event.status]}</span>
+        <span className={`attendance-status ${statusClass}`}><i />{scheduleNotice ?? statusLabels[event.status]}</span>
         <div className="attendance-toolbar-actions">
           {(event.status === 'DRAFT' || event.status === 'CLOSED') && <button className="button primary-button small-button" type="button" disabled={busy} onClick={() => void changeStatus('OPEN')}>Mở điểm danh</button>}
           {event.status === 'OPEN' && <button className="button secondary-button small-button" type="button" disabled={busy} onClick={() => void changeStatus('CLOSE')}>Đóng điểm danh</button>}
@@ -311,8 +316,8 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       </aside>
     </div>
 
-    <Dialog open={editOpen} title="Sửa cấu hình sự kiện" description="Thay đổi được phép khi sự kiện ở trạng thái nháp hoặc đã đóng." onClose={() => setEditOpen(false)} className="attendance-modal">
-      <form className="attendance-create-form" onSubmit={saveSettings}>
+    <Dialog open={editOpen} title="Sửa cấu hình sự kiện" description="Thay đổi được phép khi sự kiện ở trạng thái nháp hoặc đã đóng." onClose={() => setEditOpen(false)} className="attendance-modal" footer={<div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setEditOpen(false)}>Hủy</button><button className="button primary-button" type="submit" form="attendance-settings-form">Lưu thay đổi</button></div>}>
+      <form id="attendance-settings-form" className="attendance-create-form" onSubmit={saveSettings}>
         <label className="field-label">Tên sự kiện<input className="field-input" name="name" defaultValue={event.name} required maxLength={180} /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" name="description" defaultValue={event.description ?? ''} rows={2} maxLength={5000} /></label>
         <label className="field-label">Địa điểm<input className="field-input" name="venue" defaultValue={event.venue} required maxLength={240} /></label>
@@ -323,7 +328,6 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         <label className="field-label">Trường bổ sung <span className="field-help">Tối đa {maxAttendanceCustomFields} trường. Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} placeholder={'Mã lớp | text | required\nEmail liên hệ | email | optional'} defaultValue={event.customFields.map((field) => `${field.label} | ${field.type} | ${field.required ? 'required' : 'optional'}`).join('\n')} /></label>
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked={event.photoRequired} /> Ảnh chụp trực tiếp</label></div>
         {editError && <Notice tone="error">{editError}</Notice>}
-        <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setEditOpen(false)}>Hủy</button><button className="button primary-button" type="submit">Lưu thay đổi</button></div>
       </form>
     </Dialog>
     <Dialog open={manualOpen} title="Điểm danh ngoại lệ" description="Ghi rõ lý do. Thao tác được lưu trong nhật ký quản trị." onClose={() => setManualOpen(false)}>

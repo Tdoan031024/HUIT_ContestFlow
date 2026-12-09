@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { attendanceWindowState } from '../src/lib/attendance-time.ts';
+import { attendanceScheduleNotice, attendanceWindowState } from '../src/lib/attendance-time.ts';
 import { parseAttendanceCustomFields } from '../src/lib/attendance-form.ts';
 import { normalizeVietnameseSearch } from '../src/lib/search-text.ts';
 
@@ -18,6 +18,10 @@ test('Điểm danh mở đúng giờ bắt đầu và dừng đúng giờ kết 
   assert.equal(attendanceWindowState(event, end), 'closed');
   assert.equal(attendanceWindowState({ ...event, status: 'CLOSED' }, start), 'closed');
   assert.equal(attendanceWindowState({ ...event, status: 'DRAFT' }, start), 'pending');
+  assert.equal(attendanceScheduleNotice(event, start - 1), 'Chưa đến giờ điểm danh');
+  assert.equal(attendanceScheduleNotice(event, start), null);
+  assert.equal(attendanceScheduleNotice(event, end), 'Hết giờ điểm danh');
+  assert.equal(attendanceScheduleNotice({ ...event, status: 'CLOSED' }, end), null);
 });
 
 test('Trường điểm danh giữ kiểu dữ liệu và từ chối dòng sai hoặc vượt giới hạn', () => {

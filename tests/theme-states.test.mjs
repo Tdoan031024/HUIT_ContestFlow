@@ -28,6 +28,7 @@ for (const selector of interactiveSelectors) {
 }
 
 function luminance(color) {
+  if (/^#[0-9a-f]{3}$/i.test(color)) color = color.replace(/[0-9a-f]/gi, (digit) => digit + digit);
   assert.match(color, /^#[0-9a-f]{6}$/i);
   const channels = color.slice(1).match(/../g).map(channel => Number.parseInt(channel, 16) / 255);
   const [red, green, blue] = channels.map(channel =>
@@ -52,6 +53,29 @@ for (const selector of [':root', 'html[data-theme="dark"]']) {
       const foreground = luminance(tokens.get(textToken));
       const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
       assert.ok(ratio >= 4.5, `${textToken} contrast is ${ratio.toFixed(2)}:1`);
+    }
+  });
+
+  test(`${selector} readable text on form, badge, and page surfaces`, () => {
+    const tokens = new Map();
+    themes.walkRules(rule => {
+      if (rule.selector === selector) {
+        rule.walkDecls(/^--/, declaration => tokens.set(declaration.prop, declaration.value));
+      }
+    });
+    const pairs = [
+      ['--ink', '--surface'],
+      ['--ink', '--canvas'],
+      ['--ink', '--blue-wash'],
+      ['--subtle', '--surface'],
+      ['--subtle', '--surface-raised'],
+      ['--subtle', '--canvas'],
+    ];
+    for (const [text, surface] of pairs) {
+      const foreground = luminance(tokens.get(text));
+      const background = luminance(tokens.get(surface));
+      const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+      assert.ok(ratio >= 4.5, `${text} on ${surface} is ${ratio.toFixed(2)}:1`);
     }
   });
 }

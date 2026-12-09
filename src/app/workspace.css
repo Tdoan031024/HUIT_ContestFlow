@@ -888,8 +888,10 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
 .attendance-modal .dialog-heading h2 { color: var(--ink); font-size: 20px; }
 .attendance-modal .dialog-heading p { color: var(--muted); font-size: 13px; }
 .attendance-modal .dialog-content { min-height: 0; max-height: none; padding: 0; overflow: auto; overscroll-behavior: contain; }
-.attendance-modal .attendance-create-form { padding: 20px clamp(16px, 3vw, 26px) 0; }
-.attendance-modal .attendance-form-actions { position: sticky; z-index: 2; bottom: 0; margin-inline: calc(-1 * clamp(16px, 3vw, 26px)); padding: 12px clamp(16px, 3vw, 26px); border-top: 1px solid var(--line); background: var(--surface); }
+.attendance-modal .attendance-create-form { padding: 20px clamp(16px, 3vw, 26px); }
+.attendance-modal > .attendance-form-actions { flex: none; padding: 12px clamp(16px, 3vw, 26px); border-top: 1px solid var(--line); background: var(--surface); }
+.attendance-map-canvas .leaflet-bar a { border-color: var(--line); background: var(--surface); color: var(--ink); }
+.attendance-map-canvas .leaflet-bar a:hover { background: var(--interactive-hover); color: var(--ink); }
 .attendance-location-picker { display: grid; min-width: 0; gap: 12px; margin: 6px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
 .attendance-location-picker legend { padding-inline: 6px; color: var(--ink); font-size: 15px; font-weight: 700; }
 .attendance-location-switch { display: flex; align-items: center; gap: 9px; min-height: 36px; }
@@ -2167,7 +2169,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
 .rubric-quick-actions button:not(:disabled):is(:hover, :focus-visible) { border-color: var(--line); background: var(--interactive-hover); color: var(--ink); }
 .rubric-quick-actions .rubric-delete-button:not(:disabled):is(:hover, :focus-visible) { color: var(--red); }
 .rubric-quick-actions button:disabled { opacity: .4; cursor: not-allowed; }
-.rubric-editor-fields { display: grid; gap: 13px; padding: 14px 16px 16px; border-top: 1px solid #e5edf2; background: #fbfdfe; }
+.rubric-editor-fields { display: grid; gap: 13px; padding: 14px 16px 16px; border-top: 1px solid var(--line); background: var(--canvas); }
 .rubric-editor-fields > .field-label { gap: 6px; }
 .rubric-editor-fields .field-input, .rubric-editor-fields .field-textarea { min-height: 42px; }
 .rubric-type-config { display: grid; gap: 11px; padding: 12px; border: 1px solid #dbe7ee; border-radius: 12px; background: #f5f9fc; }
@@ -2342,11 +2344,11 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
   .contestant-page > .surface-card { padding: 15px 13px; }
   .contestant-page > .surface-card:first-of-type .surface-heading { align-items: stretch; flex-direction: column; gap: 10px; }
   .contestant-page .surface-heading h2 { font-size: 15px; }
-  .contestant-heading-actions { display: flex; width: 100%; max-width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+  .contestant-heading-actions { position: relative; display: flex; width: 100%; max-width: 100%; min-width: 0; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
   .contestant-heading-actions > .button { width: auto; min-width: 0; min-height: 40px; flex: none; padding-inline: 13px; font-size: 11px; white-space: nowrap; }
-  .contestant-csv-menu { position: relative; width: auto; flex: none; }
+  .contestant-csv-menu { position: static; width: auto; flex: none; }
   .contestant-csv-trigger { display: inline-flex; width: auto; min-width: 82px; min-height: 40px; flex-direction: row; justify-content: center; gap: 6px; padding-inline: 11px; font-size: 11px; white-space: nowrap; }
-  .contestant-csv-popover { top: calc(100% + 7px); right: auto; left: 0; width: min(250px, calc(100vw - 150px)); max-width: calc(100vw - 150px); }
+  .contestant-csv-popover { width: min(250px, 100%); }
   .contestant-search { margin-bottom: 10px; }
   .contestant-search .field-input { min-height: 46px; font-size: 15px; }
   .contestant-entry-list { gap: 8px; }
@@ -3196,4 +3198,56 @@ html[data-theme="dark"] .judge-entry-code { background: var(--blue-wash); color:
   }
   .judge-directory-menu-popover button { min-height: 44px; }
   .competition-workspace-heading .page-heading-title-row { flex-wrap: wrap; }
+}
+
+.result-score-link { display: inline-flex; min-height: 28px; align-items: center; }
+.status-draft, .status-idle, .status-waiting { color: var(--subtle); }
+.loading-state .loading-copy { color: var(--ink); }
+.auth-recovery-card .auth-recovery-back { color: var(--ink); }
+.auth-card .auth-form-hint,
+.auth-brand-copy small,
+.auth-brand-copy-block .auth-kicker,
+.action-empty p,
+.progress-line,
+.judge-picker-count,
+.judge-detail-facts span,
+.competition-judge-current.is-empty { color: var(--subtle); }
+
+.judge-remove-button { color: var(--ink); }
+.judge-remove-button:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--interactive-hover);
+  color: var(--red);
+}
+
+.contestant-order-button {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.attendance-record-avatar,
+.judge-directory-avatar,
+.judge-picker-avatar { color: var(--ink); }
+
+.rubric-type-config,
+.rubric-comment-option {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.rubric-comment-option strong { color: var(--ink); }
+.rubric-comment-option small,
+.rubric-editor-fields .field-help:not(.radius-error) { color: var(--subtle); }
+
+@media (max-width: 740px) {
+  .page-heading p,
+  .page-heading .eyebrow,
+  .competition-summary-compact,
+  .competition-mobile-meta span,
+  .competition-mobile-footer,
+  .competition-mobile-arrow { color: var(--subtle); }
+  .competition-summary-compact strong,
+  .competition-mobile-meta strong { color: var(--ink); }
+  .competition-index-heading > span { background: var(--blue-wash); color: var(--ink); }
 }
