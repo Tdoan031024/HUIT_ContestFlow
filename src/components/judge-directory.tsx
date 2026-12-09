@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonAvatar } from '@/components/person-avatar';
 import { normalizeVietnameseSearch } from '@/lib/search-text';
 import { userErrorMessage } from '@/lib/user-error';
 
@@ -144,7 +145,7 @@ export function JudgeDirectory() {
         <label className="judge-directory-search"><Icon name="search" size={18} /><input className="field-input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tên, tài khoản hoặc email" aria-label="Tìm giám khảo theo tên, tài khoản hoặc email" /></label>
         {!judges ? <Loading label="Đang tải danh sách giám khảo…" /> : filteredJudges.length ? <div className="judge-directory-list">
           {filteredJudges.map((judge) => <article className="judge-directory-item" key={judge.id}>
-            <div className="judge-directory-avatar" aria-hidden="true">{judge.fullName.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('')}</div>
+            <PersonAvatar className="judge-directory-avatar" name={judge.fullName} />
             <div className="judge-directory-copy"><strong>{judge.fullName}</strong><span>{judge.email ?? judge.username ?? 'Chưa có thông tin đăng nhập'}</span></div>
             <div className="judge-directory-tools"><StatusPill value={judge.isActive ? 'ACTIVE' : 'LOCKED'} /><details name="judge-account-actions" className="judge-directory-menu" onKeyDown={(event) => {
       if (event.key !== 'Escape' || !event.currentTarget.open) return;
@@ -170,7 +171,7 @@ export function JudgeDirectory() {
     <Dialog open={Boolean(viewingJudge)} title="Thông tin giám khảo" description="Tài khoản dùng chung trong hệ thống ContestFlow." onClose={() => { setViewingJudge(null); setDetailError(''); }} className="judge-detail-dialog">
       {detailError && <Notice tone="error">{detailError}</Notice>}
       {detailLoading ? <Loading label="Đang tải thông tin giám khảo…" /> : viewingJudge && <div className="judge-detail-content">
-        <div className="judge-detail-person"><div className="judge-directory-avatar" aria-hidden="true">{viewingJudge.fullName.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('')}</div><div><strong>{viewingJudge.fullName}</strong><span>{viewingJudge.email ?? viewingJudge.username ?? 'Chưa có thông tin đăng nhập'}</span></div><StatusPill value={viewingJudge.isActive ? 'ACTIVE' : 'LOCKED'} /></div>
+        <div className="judge-detail-person"><PersonAvatar className="judge-directory-avatar" name={viewingJudge.fullName} /><div><strong>{viewingJudge.fullName}</strong><span>{viewingJudge.email ?? viewingJudge.username ?? 'Chưa có thông tin đăng nhập'}</span></div><StatusPill value={viewingJudge.isActive ? 'ACTIVE' : 'LOCKED'} /></div>
         <div className="judge-detail-facts"><div><span>Lượt phân công</span><strong>{viewingJudge._count.assignments}</strong></div><div><span>Phiếu chấm</span><strong>{viewingJudge._count.scoreSheets}</strong></div><div><span>Tạo tài khoản</span><strong>{formatDate(viewingJudge.createdAt)}</strong></div></div>
         <section className="judge-detail-competitions"><h3>Cuộc thi được phân công</h3>{viewingJudge.competitions.length ? <ul>{viewingJudge.competitions.map((competition) => <li key={competition.id}>{competition.name}</li>)}</ul> : <p>Chưa được phân công vào cuộc thi nào.</p>}</section>
       </div>}

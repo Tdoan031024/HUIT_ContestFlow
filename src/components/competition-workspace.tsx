@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonAvatar } from '@/components/person-avatar';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import { useUnsavedNavigation } from '@/lib/use-unsaved-navigation';
@@ -432,7 +433,7 @@ function Judges({ id, round, refreshCompetition }: { id: string; round: Round; r
         const drafts = judgeEntries.filter((entry) => entry.status === 'DRAFT' || entry.status === 'REOPENED').sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
         const current = drafts[0] ?? null;
         return <article className="competition-judge-row" key={item.user.id}>
-        <span className="judge-directory-avatar" aria-hidden="true">{item.user.fullName.trim().split(/\s+/).slice(-1)[0]?.slice(0, 1).toLocaleUpperCase('vi')}</span>
+        <PersonAvatar className="judge-directory-avatar" name={item.user.fullName} />
         <div className="competition-judge-copy"><div className="competition-judge-name"><strong>{item.user.fullName}</strong><span className={`competition-judge-status${item.user.isActive ? ' is-active' : ''}`}><i />{item.user.isActive ? 'Đang hoạt động' : 'Đã khóa'}</span></div><small>{item.user.email ?? item.user.username ?? 'Chưa có tài khoản đăng nhập'}</small></div>
         <div className="competition-judge-progress" aria-live="polite">
           {progressRows === null ? <span className="field-help">Đang tải tiến độ chấm…</span> : <>
@@ -463,7 +464,7 @@ function Judges({ id, round, refreshCompetition }: { id: string; round: Round; r
         {filteredJudges.length ? filteredJudges.map((judge) => {
           const selected = selectedJudgeIds.includes(judge.id);
           return <button className={`judge-picker-option${selected ? ' is-selected' : ''}`} key={judge.id} type="button" role="option" aria-selected={selected} disabled={busy} onClick={() => toggleJudge(judge.id)}>
-          <span className="judge-picker-avatar" aria-hidden="true">{judge.fullName.trim().split(/\s+/).slice(-1)[0]?.slice(0, 1).toLocaleUpperCase('vi')}</span><span className="judge-picker-option-copy"><strong>{judge.fullName}</strong><small>{judge.email ?? judge.username ?? 'Chưa có tài khoản đăng nhập'}</small></span><span className="judge-picker-option-action" aria-hidden="true">{selected ? '✓' : '+'}</span>
+          <PersonAvatar className="judge-picker-avatar" name={judge.fullName} /><span className="judge-picker-option-copy"><strong>{judge.fullName}</strong><small>{judge.email ?? judge.username ?? 'Chưa có tài khoản đăng nhập'}</small></span><span className="judge-picker-option-action" aria-hidden="true">{selected ? '✓' : '+'}</span>
         </button>;
         }) : <div className="judge-picker-empty"><strong>{availableJudges.length ? 'Không tìm thấy giám khảo' : hasActiveJudges ? 'Tất cả giám khảo đã có trong cuộc thi' : 'Chưa có giám khảo đang hoạt động'}</strong><span>{availableJudges.length ? 'Thử tên hoặc tài khoản khác.' : 'Có thể tạo hoặc kích hoạt tài khoản tại danh sách giám khảo.'}</span>{!availableJudges.length && <Link className="button secondary-button small-button" href="/judges" onClick={() => { setJudgePickerOpen(false); setSelectedJudgeIds([]); }}>Quản lý danh sách giám khảo</Link>}</div>}
       </div>
@@ -636,12 +637,14 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
   );
   const [missing, setMissing] = useState<{ entryId: string; entryCode: string; displayName: string; submittedCount: number; requiredCount: number }[]>([]);
   const [snapshot, setSnapshot] = useState<{ id: string; version: number; published: boolean; lockedAt: string; lockedByName?: string; policy?: { anonymous: boolean; requiredJudgeCount: number; publishJudgeScores: boolean }; data: ResultRow[] } | null>(null);
+  const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   async function load() {
+    setLoadError('');
     try { const result = await api<{ rows?: ResultRow[]; missing?: typeof missing; snapshot: typeof snapshot }>(`/api/competitions/${id}/results`); setRows(result.rows ?? result.snapshot?.data ?? []); setMissing(result.missing ?? []); setSnapshot(result.snapshot); }
-    catch (reason) { setError(errorText(reason)); setRows([]); }
+    catch (reason) { setLoadError(errorText(reason)); }
   }
   useEffect(() => { setRows(null); setError(''); void load(); }, [id, round.id]);
   async function action(actionName: 'lock' | 'publish') {
@@ -663,24 +666,116 @@ function Results({ id, round, reload, canManage }: { id: string; round: Round; r
     catch (reason) { setError(errorText(reason)); }
     finally { setBusy(false); }
   }
-  return <div className="page-section">
-    {error && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
-    <SectionCard title={canManage ? `Kết quả` : `Kết quả đã công bố`} subtitle={canManage ? `Tổng hợp ${round.aggregateMethod === 'MEDIAN' ? 'trung vị' : 'trung bình cộng'} · làm tròn ${round.roundingPrecision} chữ số · ${round.tieBreakMethod === 'CRITERIA_PRIORITY' ? 'so tiêu chí theo thứ tự ưu tiên khi đồng điểm' : 'đồng hạng khi bằng điểm tổng'}.` : 'Bản kết quả chỉ đọc do ban tổ chức công bố.'} action={snapshot?.published && rows?.length ? <ResultExportDialog competitionId={id} /> : undefined}>
-      {rows === null ? <Loading /> : <>
-        <div className="toolbar"><div className="pill-row"><span className="metric-chip">{rows.length} lượt thi</span>{snapshot && <span className="metric-chip">Phiên bản {snapshot.version}</span>}<span className="metric-chip">{snapshot?.published ? 'Đã công bố' : snapshot ? 'Chưa công bố' : 'Chưa khóa'}</span></div>{canManage && (snapshot ? !snapshot.published && <button className="button primary-button small-button" disabled={busy} onClick={() => void action('publish')}>{busy ? 'Đang xử lý…' : 'Công bố kết quả'}</button> : <button className="button primary-button small-button" disabled={busy || rows.length === 0 || (missing.length > 0 && !round.allowAdvanceWithGaps)} onClick={() => void action('lock')}>{busy ? 'Đang khóa…' : 'Khóa kết quả'}</button>)}</div>
-        {snapshot && <details className="results-snapshot-details"><summary>Chi tiết công bố</summary><p>Khóa bởi {snapshot.lockedByName || '—'} · {formatDateTime(snapshot.lockedAt)}</p><p>{snapshot.policy?.anonymous ? 'Ẩn danh' : 'Hiện danh tính'} · {snapshot.policy?.publishJudgeScores ? 'Hiển thị điểm từng giám khảo trong bản công bố' : 'Ẩn điểm từng giám khảo trong bản công bố'}</p></details>}
-        {canManage && missing.length > 0 && <Notice tone="warning">
-          <strong>{missing.length.toLocaleString('vi-VN')} lượt thi chưa đủ phiếu chấm.</strong>{' '}
-          {round.allowAdvanceWithGaps ? 'Có thể khóa ngoại lệ sau khi ghi lý do.' : 'Cần đủ phiếu trước khi khóa kết quả.'}
+  const missingCount = rows?.filter((row) => row.submittedCount < row.requiredCount).length ?? 0;
+  const resultStatus = snapshot?.published ? 'Đã công bố' : snapshot ? 'Chưa công bố' : 'Chưa khóa';
+  const total = rows?.length ?? 0;
+  const showActions = canManage && missingCount > 0;
 
-        </Notice>}
-        {!canManage && !snapshot?.published && <Notice tone="info">Kết quả chưa được ban tổ chức công bố.</Notice>}
-        {rows.length > 0 && <div className="toolbar results-filters">
-          <label className="field-label">Tìm lượt thi<input className="field-input" type="search" value={search} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Nhập mã hoặc tên thí sinh" /></label>
-          {canManage && <label className="field-label">Tình trạng phiếu<select className="field-input" value={onlyMissing ? 'missing' : 'all'} onChange={(event) => updateFilter('missing', event.target.value === 'missing' ? '1' : '')}><option value="all">Tất cả</option><option value="missing">Thiếu phiếu</option></select></label>}
-          <span className="field-help" role="status">Hiển thị {visibleRows.length.toLocaleString('vi-VN')} / {rows.length.toLocaleString('vi-VN')} lượt thi</span>
+  return <div className="page-section">
+    {error && <Notice tone="error">{error}</Notice>}
+    {notice && <Notice tone="success">{notice}</Notice>}
+
+    <SectionCard
+      title={canManage ? 'Bảng kết quả' : 'Kết quả đã công bố'}
+      action={snapshot?.published && total > 0 ? <ResultExportDialog competitionId={id} /> : undefined}
+    >
+      {loadError && <Notice tone="error">{loadError} <button className="text-button" type="button" onClick={() => void load()}>Tải lại</button></Notice>}
+      {rows === null ? (loadError ? null : <Loading label="Đang tải kết quả…" />) : <>
+        <div className="results-overview">
+          <dl className="results-overview-metrics">
+            <div><dt>Lượt thi</dt><dd>{total.toLocaleString('vi-VN')}</dd></div>
+            <div><dt>Đủ phiếu</dt><dd>{(total - missingCount).toLocaleString('vi-VN')}</dd></div>
+            <div><dt>Thiếu phiếu</dt><dd>{missingCount.toLocaleString('vi-VN')}</dd></div>
+          </dl>
+          <div className="results-overview-controls">
+            <div className="pill-row">
+              <span className="metric-chip">{resultStatus}</span>
+              {snapshot && <span className="metric-chip">Phiên bản {snapshot.version}</span>}
+            </div>
+            {canManage && !snapshot?.published && (snapshot
+              ? <button className="button primary-button" disabled={busy} onClick={() => void action('publish')}>{busy ? 'Đang xử lý…' : 'Công bố kết quả'}</button>
+              : <button className="button primary-button" disabled={busy || total === 0 || (missing.length > 0 && !round.allowAdvanceWithGaps)} onClick={() => void action('lock')}>{busy ? 'Đang khóa…' : 'Khóa kết quả'}</button>)}
+          </div>
+        </div>
+
+        {canManage && missing.length > 0 && (
+          <Notice tone="warning">{round.allowAdvanceWithGaps
+            ? 'Có thể khóa kết quả khi còn thiếu phiếu bằng cách ghi lý do ngoại lệ.'
+            : 'Cần đủ phiếu trước khi khóa kết quả.'}</Notice>
+        )}
+        <details className="results-snapshot-details">
+          <summary>{snapshot ? 'Cách tính và thông tin công bố' : 'Cách tính kết quả'}</summary>
+          <p>Tổng hợp {round.aggregateMethod === 'MEDIAN' ? 'trung vị' : 'trung bình cộng'}, làm tròn {round.roundingPrecision} chữ số. Khi bằng điểm tổng, {round.tieBreakMethod === 'CRITERIA_PRIORITY' ? 'so tiêu chí theo thứ tự ưu tiên' : 'các lượt thi đồng hạng'}.</p>
+          {snapshot && <>
+            <p>Khóa bởi {snapshot.lockedByName || '—'} · {formatDateTime(snapshot.lockedAt)}</p>
+            <p>{snapshot.policy?.anonymous ? 'Ẩn danh' : 'Hiện danh tính'} · {snapshot.policy?.publishJudgeScores ? 'Hiển thị điểm từng giám khảo trong bản công bố' : 'Ẩn điểm từng giám khảo trong bản công bố'}</p>
+          </>}
+        </details>
+
+        {total > 0 && <div className="results-filter-panel">
+          <label className="field-label">
+            Tìm lượt thi
+            <input className="field-input" type="search" value={search} onChange={(event) => updateFilter('q', event.target.value)} placeholder="Nhập mã hoặc tên thí sinh" />
+          </label>
+          {canManage && <label className="field-label">
+            Tình trạng phiếu
+            <select className="field-input" value={onlyMissing ? 'missing' : 'all'} onChange={(event) => updateFilter('missing', event.target.value === 'missing' ? '1' : '')}>
+              <option value="all">Tất cả</option>
+              <option value="missing">Thiếu phiếu ({missingCount.toLocaleString('vi-VN')})</option>
+            </select>
+          </label>}
+          <div className="results-filter-status">
+            <span className="field-help" role="status">Hiển thị {visibleRows.length.toLocaleString('vi-VN')} / {total.toLocaleString('vi-VN')} lượt thi</span>
+            {(search || onlyMissing) && <button className="text-button" type="button" onClick={clearFilters}>Xóa bộ lọc</button>}
+          </div>
         </div>}
-        {visibleRows.length ? <><p className="field-help results-scroll-hint" id="results-scroll-hint">Cuộn ngang để xem tất cả cột.</p><div className="table-wrap results-table-scroll" role="region" aria-label="Bảng kết quả" aria-describedby="results-scroll-hint" tabIndex={0}><table className="data-table"><thead><tr><th>HẠNG</th><th>MÃ</th><th>THÍ SINH / ĐỘI</th><th>ĐIỀU KIỆN</th><th>ĐIỂM TỔNG</th><th>PHIẾU</th><th>CHI TIẾT GIÁM KHẢO</th></tr></thead><tbody>{visibleRows.map((row) => <tr key={row.entryId}><td data-label="Hạng"><span className="result-rank">{row.rank ?? '—'}</span></td><td data-label="Mã"><strong>{row.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{row.contestant}</strong><div className="field-help">{row.title || row.organization || ''}</div>{canManage && row.submittedCount < row.requiredCount && <Link href={scoreHref(row.entryId)} className="text-button result-score-link" aria-label={`Xem phiếu chấm của ${row.entryCode}`}>Xem phiếu chấm</Link>}</td><td data-label="Điều kiện">{row.submittedCount === 0 ? <span className="field-help">Chưa chấm</span> : <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}</td><td data-label="Điểm tổng"><strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong></td><td data-label="Phiếu">{row.submittedCount}/{row.requiredCount}</td><td data-label="Chi tiết giám khảo"><div className="result-judge-breakdown">{row.judges.map((judge) => <details key={judge.judge}><summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>{judge.details?.length ? <ul>{judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}</ul> : null}</details>)}</div></td></tr>)}</tbody></table></div></> : <EmptyState title={rows.length ? "Không tìm thấy lượt thi" : "Chưa có kết quả"} description={rows.length ? "Đổi từ khóa hoặc tình trạng phiếu để tìm lại." : "Cần thêm lượt thi và phiếu chấm trước khi tổng hợp."} action={rows.length > 0 && <button className="button secondary-button" type="button" onClick={clearFilters}>Xóa bộ lọc</button>} />}
+
+        {visibleRows.length > 0 ? <div className={`results-list-panel${showActions ? ' has-actions' : ''}`}>
+          <div className="result-row-grid result-list-heading" aria-hidden="true">
+            <span>Thí sinh / đội</span><span>Phiếu chấm</span><span>Điểm tổng</span>{showActions && <span>Thao tác</span>}
+          </div>
+          <ul className="results-entry-list" aria-label="Danh sách kết quả">
+            {visibleRows.map((row) => {
+              const needsScores = row.submittedCount < row.requiredCount;
+              const extra = row.title || row.organization;
+              return <li key={row.entryId} className="result-entry">
+                <div className="result-row-grid">
+                  <div className="result-entry-identity">
+                    <span className="result-entry-code">{row.entryCode}</span>
+                    <strong>{row.contestant}</strong>
+                    {extra && <span className="field-help">{extra}</span>}
+                  </div>
+                  <div className="result-entry-stat">
+                    <span className="result-entry-label">Phiếu chấm</span>
+                    <strong>{row.submittedCount}/{row.requiredCount}</strong>
+                    <span className={`result-entry-note${needsScores ? ' result-entry-missing' : ''}`}>{needsScores ? 'Thiếu phiếu' : 'Đủ phiếu'}</span>
+                  </div>
+                  <div className="result-entry-stat">
+                    <span className="result-entry-label">Điểm tổng</span>
+                    <strong>{row.totalScore === null ? '—' : row.totalScore.toFixed(round.roundingPrecision)}</strong>
+                    {row.rank != null && <span className="result-entry-note">Hạng {row.rank}</span>}
+                    {row.submittedCount > 0 && <span className={`result-outcome ${row.outcome === 'FAIL' ? 'is-fail' : 'is-pass'}`}>{row.outcome === 'FAIL' ? 'Không đạt' : 'Đạt'}</span>}
+                  </div>
+                  {canManage && needsScores && <Link href={scoreHref(row.entryId)} className="button secondary-button small-button result-entry-action" aria-label={`Xem phiếu chấm của ${row.entryCode}`}>Xem phiếu chấm</Link>}
+                </div>
+                {row.judges.length > 0 && <details className="result-entry-details">
+                  <summary>Điểm từng giám khảo ({row.judges.length})</summary>
+                  <div className="result-judge-breakdown">
+                    {row.judges.map((judge, index) => <details key={`${judge.judge}-${index}`}>
+                      <summary><strong>{judge.judge}</strong><span>{judge.score?.toFixed(round.roundingPrecision) ?? '—'} điểm{judge.outcome === 'FAIL' ? ' · Không đạt' : ''}</span></summary>
+                      {judge.details?.length ? <ul>
+                        {judge.details.map((detail) => <li key={detail.criterionId}><span>{detail.criterion}</span><strong>{detail.displayValue}</strong></li>)}
+                      </ul> : null}
+                    </details>)}
+                  </div>
+                </details>}
+              </li>;
+            })}
+          </ul>
+        </div> : <EmptyState
+          title={total ? 'Không tìm thấy lượt thi' : 'Chưa có kết quả'}
+          description={total ? 'Đổi từ khóa hoặc tình trạng phiếu để tìm lại.' : 'Kết quả sẽ xuất hiện khi có lượt thi.'}
+        />}
       </>}
     </SectionCard>
     {textPromptDialog}{confirmationDialog}

@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonAvatar } from '@/components/person-avatar';
 import { userErrorMessage } from '@/lib/user-error';
 
 import { attendanceInputTime, attendanceScheduleNotice, attendanceTimeToIso } from '@/lib/attendance-time';
@@ -286,7 +287,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
           </div>
           {records.length ? <div className="attendance-record-list">
             {records.map((record) => <article className="attendance-record-row" key={record.id}>
-              <div className="attendance-record-avatar" aria-hidden="true">{record.fullName.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('')}</div>
+              <PersonAvatar className="attendance-record-avatar" name={record.fullName} />
               <div className="attendance-record-person"><strong>{record.fullName}</strong><span>{[record.studentId, record.email, record.organization].filter(Boolean).join(' · ') || 'Không có thông tin bổ sung'}</span>{event.customFields.filter((field) => record.customAnswers?.[field.key]).length > 0 && <small>{event.customFields.filter((field) => record.customAnswers?.[field.key]).map((field) => `${field.label}: ${record.customAnswers?.[field.key]}`).join(' · ')}</small>}<small>{formatDate(record.checkedInAt)}{record.manualOverride ? ` · Ngoại lệ: ${record.overrideReason}` : ''}</small></div>
               <div className="attendance-record-evidence">
                 {record.latitude != null && record.longitude != null ? <span title={`Độ chính xác ${record.locationAccuracyMeters ?? '—'}m`}>Vị trí đã xác minh</span> : <span>Không có vị trí</span>}

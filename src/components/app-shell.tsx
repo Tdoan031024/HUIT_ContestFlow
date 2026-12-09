@@ -1,5 +1,6 @@
 'use client';
 
+import { PersonAvatar } from '@/components/person-avatar';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
@@ -107,7 +108,7 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
         <div className="sidebar-spacer" />
         <div className="sidebar-note"><div className="note-mark" aria-hidden="true"><Icon name="help" size={16} /></div><div><strong>{user.systemRole === 'ADMIN' ? 'Trợ giúp vận hành' : 'Hướng dẫn chấm thi'}</strong><p>{user.systemRole === 'ADMIN' ? 'Thiết lập cuộc thi, quy tắc và phân công.' : 'Chấm theo thứ tự, lưu nháp hoặc nộp phiếu.'}</p></div></div>
         <div className="account-card">
-          <span className="user-avatar">{initials(user.fullName)}</span>
+          <PersonAvatar className="user-avatar" name={user.fullName} />
           <span className="account-copy"><strong>{user.fullName}</strong><small>{user.systemRole === 'ADMIN' ? 'Quản trị viên' : 'Giám khảo'}</small></span>
           <button className="logout-button" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout} disabled={busy}><Icon name="logout" /></button>
         </div>
@@ -120,17 +121,13 @@ export function AppShell({ user, children }: { user: SessionUser; children: Reac
           </Link>
           <ThemeToggle className="topbar-theme-toggle" />
           <div className="breadcrumbs"><span>HUIT ContestFlow</span><b>/</b><strong>{currentLabel}</strong></div>
-          <div className="topbar-right"><span className="live-indicator"><i /> Hệ thống quản lý</span><span className="topbar-role">{user.systemRole === 'ADMIN' ? 'BAN TỔ CHỨC' : 'GIÁM KHẢO'}</span><ThemeToggle /><span className="top-avatar" aria-label={user.fullName}>{initials(user.fullName)}</span><button className="mobile-logout" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout} disabled={busy}><Icon name="logout" /> <span>Đăng xuất</span></button></div>
+          <div className="topbar-right"><span className="live-indicator"><i /> Hệ thống quản lý</span><span className="topbar-role">{user.systemRole === 'ADMIN' ? 'BAN TỔ CHỨC' : 'GIÁM KHẢO'}</span><ThemeToggle /><PersonAvatar className="top-avatar" name={user.fullName} announceName /><button className="mobile-logout" type="button" aria-label="Đăng xuất" title="Đăng xuất" onClick={logout} disabled={busy}><Icon name="logout" /> <span>Đăng xuất</span></button></div>
         </header>
         <main className="page-content" id="main-content" tabIndex={-1}>{children}</main>
         <footer className="app-footer"><span>© {new Date().getFullYear()} HUIT ContestFlow · Trường Đại học Công Thương TP. Hồ Chí Minh</span><a className="app-media-credit" href="https://huitmedia.edu.vn" target="_blank" rel="noreferrer"><Image src="/brand/huit-media-logo.png" width={676} height={187} sizes="64px" alt="HUIT Media" /><span>Kênh thông tin và truyền thông HUIT</span></a></footer>
       </div>
     </div>
   );
-}
-
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(-2).map((part) => part[0]?.toUpperCase()).join('') || 'CF';
 }
 
 function sectionLabel(section: string) {
