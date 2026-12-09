@@ -1,5 +1,7 @@
 'use client';
 
+import { attendanceWindowState } from '@/lib/attendance-time';
+import { maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
 import { userErrorMessage } from '@/lib/user-error';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -7,7 +9,7 @@ import { Icon } from '@/components/icons';
 
 type ParticipantEvent = {
   code: string; name: string; description: string | null; venue: string;
-  eventStartsAt: string; eventEndsAt: string; status: string;
+  eventStartsAt: string; eventEndsAt: string; checkInStartsAt: string; checkInEndsAt: string; status: string;
   locationRequired: boolean; photoRequired: boolean;
   customFields: Array<{ key: string; label: string; required: boolean; type: 'text' | 'email' | 'tel' }>;
 };
@@ -23,7 +25,7 @@ function dateTime(value: string) {
   return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value));
 }
 
-export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
+export function AttendanceParticipant({ event, initialTime }: { event: ParticipantEvent; initialTime: number }) {
   const [status, setStatus] = useState<QueueStatus>('NONE');
   const [position, setPosition] = useState<number | null>(null);
   const [activeUntil, setActiveUntil] = useState<string | null>(null);
@@ -47,7 +49,14 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
   const idempotencyRef = useRef<string | null>(null);
   const pollDelayRef = useRef(5000);
 
-  const accepting = event.status === 'OPEN';
+  const [now, setNow] = useState(initialTime);
+  const [identityError, setIdentityError] = useState(false);
+  const windowState = attendanceWindowState(event, now);
+  const accepting = windowState === 'open';
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const sync = () => setOffline(!navigator.onLine);
@@ -62,6 +71,13 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
   }, [stream]);
 
   useEffect(() => () => { stream?.getTracks().forEach((track) => track.stop()); if (photoPreview) URL.revokeObjectURL(photoPreview); }, [stream, photoPreview]);
+
+  useEffect(() => {
+    if (!accepting && stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      setStream(null);
+    }
+  }, [accepting, stream]);
 
   const refreshQueue = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(`/api/public/attendance/${event.code}/queue`, { cache: 'no-store', signal });
@@ -169,7 +185,13 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
 
   async function submitCheckIn(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
+    if (busy || attendanceWindowState(event) !== 'open') return;
     const form = new FormData(formEvent.currentTarget);
+    if (!String(form.get('studentId') ?? '').trim() && !String(form.get('email') ?? '').trim()) {
+      setIdentityError(true);
+      formEvent.currentTarget.querySelector<HTMLInputElement>('[name="studentId"]')?.focus();
+      return;
+    }
     if (offline) { setError('Bạn đang ngoại tuyến. Hãy kết nối mạng rồi gửi lại.'); return; }
     if (event.locationRequired && !location) { setError('Hãy xác minh vị trí trước khi tiếp tục.'); return; }
     if (event.photoRequired && !photo && !photoPreview) { setError('Hãy chụp ảnh trực tiếp bằng camera trước khi tiếp tục.'); return; }
@@ -202,16 +224,19 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
     finally { setBusy(false); }
   }
 
-  const showForm = status === 'ACTIVE';
+  const showForm = accepting && status === 'ACTIVE';
 
   return <main className="attendance-public-shell">
     <header className="attendance-public-header"><span className="attendance-public-brand"><span aria-hidden="true">CF</span> ContestFlow</span><span>Điểm danh sự kiện</span></header>
     <section className="attendance-public-main">
-      <div className="attendance-public-kicker"><span className={accepting ? 'is-live' : ''} />{status === 'ACTIVE' ? 'ĐÃ ĐẾN LƯỢT' : status === 'WAITING' ? 'ĐANG XẾP HÀNG' : accepting ? 'ĐANG MỞ ĐIỂM DANH' : 'CHƯA NHẬN ĐIỂM DANH'}</div>
+      <div className="attendance-public-kicker"><span className={accepting ? 'is-live' : ''} />{showForm ? 'ĐÃ ĐẾN LƯỢT' : accepting && status === 'WAITING' ? 'ĐANG XẾP HÀNG' : accepting ? 'ĐANG MỞ ĐIỂM DANH' : 'CHƯA NHẬN ĐIỂM DANH'}</div>
       <h1>{event.name}</h1>
       {event.description && <p className="attendance-public-description">{event.description}</p>}
       <div className="attendance-public-meta"><span><Icon name="calendar" size={16} /> {dateTime(event.eventStartsAt)} – {dateTime(event.eventEndsAt)} (giờ Việt Nam)</span><span><Icon name="map-pin" size={16} /> {event.venue}</span></div>
 
+      {(event.eventStartsAt !== event.checkInStartsAt || event.eventEndsAt !== event.checkInEndsAt) && <p>
+        Giờ nhận điểm danh: {dateTime(event.checkInStartsAt)} – {dateTime(event.checkInEndsAt)} (giờ Việt Nam)
+      </p>}
       {offline && <div className="attendance-public-alert is-error" role="status">Mất kết nối mạng. Các thao tác cần mạng sẽ chưa được gửi.</div>}
       {error && <div className="attendance-public-alert is-error" role="alert">{error}</div>}
       {!queueReady && !offline && (queueError
@@ -221,23 +246,24 @@ export function AttendanceParticipant({ event }: { event: ParticipantEvent }) {
       {status === 'CHECKED_IN' ? <div className="attendance-success-state" role="status"><span className="attendance-success-icon"><Icon name="check" size={28} /></span><h2>Điểm danh thành công</h2><p>Thông tin của bạn đã được ghi nhận vào {checkedInAt ? dateTime(checkedInAt) : 'sự kiện này'}.</p><strong>Hãy lưu màn hình xác nhận này nếu ban tổ chức yêu cầu đối chiếu.</strong></div>
         : showForm ? <form className="attendance-participant-form" onSubmit={submitCheckIn}>
           <div className="attendance-queue-ready"><span>Đến lượt của bạn</span><strong>Còn {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</strong><small>Hoàn tất trong thời gian này để giữ lượt.</small></div>
-          <div className="attendance-step-heading"><span>01</span><div><h2>Thông tin của bạn</h2><p>Dùng mã sinh viên hoặc email để ngăn ghi nhận trùng.</p></div></div>
+          <div className="attendance-step-heading"><span>01</span><div><h2>Thông tin của bạn</h2><p>Nhập ít nhất một trong hai: mã sinh viên hoặc email.</p></div></div>
           <label className="field-label">Họ và tên<input className="field-input" name="fullName" minLength={2} maxLength={180} autoComplete="name" required /></label>
-          <div className="attendance-form-pair"><label className="field-label">Mã sinh viên<input className="field-input" name="studentId" maxLength={80} autoComplete="off" /></label><label className="field-label">Email<input className="field-input" name="email" type="email" maxLength={255} autoComplete="email" /></label></div>
+          <div className="attendance-form-pair" onChange={() => setIdentityError(false)}><label className="field-label">Mã sinh viên<input className="field-input" name="studentId" aria-invalid={identityError} aria-describedby={identityError ? 'attendance-identity-error' : undefined} maxLength={80} autoComplete="off" /></label><label className="field-label">Email<input className="field-input" name="email" aria-invalid={identityError} aria-describedby={identityError ? 'attendance-identity-error' : undefined} type="email" maxLength={255} autoComplete="email" /></label></div>
+          {identityError && <p id="attendance-identity-error" className="field-help radius-error" role="alert">Cần nhập mã sinh viên hoặc email.</p>}
           <label className="field-label">Lớp / đơn vị<input className="field-input" name="organization" maxLength={180} autoComplete="organization" /></label>
-          {event.customFields.map((field) => <label className="field-label" key={field.key}>{field.label}<input className="field-input" name={field.key} type={field.type} required={field.required} onChange={(change) => setCustomAnswers((values) => ({ ...values, [field.key]: change.target.value }))} /></label>)}
+          {event.customFields.map((field) => <label className="field-label" key={field.key}>{field.label}<input className="field-input" name={field.key} type={field.type} required={field.required} maxLength={maxAttendanceCustomAnswerLength} onChange={(change) => setCustomAnswers((values) => ({ ...values, [field.key]: change.target.value }))} /></label>)}
 
           {event.locationRequired && <div className="attendance-participant-step"><div className="attendance-step-heading"><span>02</span><div><h2>Xác minh vị trí</h2><p>Vị trí chỉ được dùng để kiểm tra khoảng cách với địa điểm sự kiện.</p></div></div><button className="button secondary-button" type="button" onClick={locate} disabled={locationBusy}>{locationBusy ? 'Đang xác định…' : location ? 'Cập nhật vị trí' : 'Cho phép và xác định vị trí'}</button>{location && <small className={location.accuracy <= 100 ? 'attendance-location-good' : 'attendance-location-poor'}>Độ chính xác khoảng {Math.round(location.accuracy)} m · vừa cập nhật</small>}</div>}
 
-          {event.photoRequired && <div className="attendance-participant-step"><div className="attendance-step-heading"><span>03</span><div><h2>Ảnh chụp trực tiếp</h2><p>Ảnh được tối ưu trên thiết bị trước khi gửi. Không dùng ảnh từ thư viện.</p></div></div>{photoPreview ? <div className="attendance-camera-preview"><img src={photoPreview} alt="Ảnh bạn vừa chụp" /><button className="button secondary-button" type="button" onClick={retakePhoto}>Chụp lại</button></div> : stream ? <div className="attendance-camera-view"><video ref={videoRef} playsInline muted aria-label="Khung hình camera trực tiếp" /><button className="button primary-button" type="button" onClick={capturePhoto}>Chụp ảnh</button></div> : <button className="button secondary-button" type="button" onClick={() => void startCamera()} disabled={cameraBusy}>{cameraBusy ? 'Đang mở camera…' : 'Mở camera'}</button>}{cameraError && <small className="attendance-camera-error">{cameraError}</small>}</div>}
+          {event.photoRequired && <div className="attendance-participant-step"><div className="attendance-step-heading"><span>{event.locationRequired ? '03' : '02'}</span><div><h2>Ảnh chụp trực tiếp</h2><p>Ảnh được tối ưu trên thiết bị trước khi gửi. Không dùng ảnh từ thư viện.</p></div></div>{photoPreview ? <div className="attendance-camera-preview"><img src={photoPreview} alt="Ảnh bạn vừa chụp" /><button className="button secondary-button" type="button" onClick={retakePhoto}>Chụp lại</button></div> : stream ? <div className="attendance-camera-view"><video ref={videoRef} playsInline muted aria-label="Khung hình camera trực tiếp" /><button className="button primary-button" type="button" onClick={capturePhoto}>Chụp ảnh</button></div> : <button className="button secondary-button" type="button" onClick={() => void startCamera()} disabled={cameraBusy}>{cameraBusy ? 'Đang mở camera…' : 'Mở camera'}</button>}{cameraError && <small className="attendance-camera-error">{cameraError}</small>}</div>}
 
           {(event.locationRequired && location || event.photoRequired && photoPreview) && <p className="attendance-privacy-note">Vị trí GPS có thể bị giả mạo; hệ thống dùng nó như một tín hiệu kiểm tra tại chỗ, không phải xác minh tuyệt đối. Ảnh và vị trí chỉ hiển thị cho ban tổ chức.</p>}
           <button className="button primary-button attendance-submit" type="submit" disabled={busy || offline}>{busy ? 'Đang gửi điểm danh…' : 'Xác nhận điểm danh'}</button>
         </form>
-        : status === 'WAITING' ? <div className="attendance-wait-state"><div className="attendance-queue-number">{position ?? '—'}</div><h2>Đang chờ đến lượt</h2><p>Vị trí của bạn trong hàng đợi. Trang sẽ tự cập nhật và giữ lượt nếu bạn tải lại.</p><div className="attendance-queue-progress"><span /></div><small>Không cần tải lại trang. Thời gian chờ chưa thể ước tính chính xác.</small></div>
+        : accepting && status === 'WAITING' ? <div className="attendance-wait-state"><div className="attendance-queue-number">{position ?? '—'}</div><h2>Đang chờ đến lượt</h2><p>Vị trí của bạn trong hàng đợi. Trang sẽ tự cập nhật và giữ lượt nếu bạn tải lại.</p><div className="attendance-queue-progress"><span /></div><small>Không cần tải lại trang. Thời gian chờ chưa thể ước tính chính xác.</small></div>
         : <div className="attendance-intro-state">
           <div className="attendance-steps-preview"><span><i>1</i> Vào hàng đợi</span><b>→</b><span><i>2</i> Xác minh thông tin</span><b>→</b><span><i>3</i> Hoàn tất</span></div>
-          <p>{accepting ? 'Vào hàng đợi để lấy lượt xác nhận có mặt.' : event.status === 'DRAFT' ? 'Ban tổ chức chưa mở điểm danh.' : 'Ban tổ chức đã đóng điểm danh.'}</p>
+          <p>{accepting ? 'Vào hàng đợi để lấy lượt xác nhận có mặt.' : windowState === 'pending' ? 'Chưa đến thời gian điểm danh hoặc ban tổ chức chưa mở điểm danh.' : 'Đã hết thời gian điểm danh hoặc ban tổ chức đã đóng điểm danh.'}</p>
           {status === 'EXPIRED' && <div className="attendance-public-alert is-error">Lượt chờ đã hết hạn. Bạn có thể vào hàng đợi lại.</div>}
           {!accepting ? <button className="button secondary-button attendance-submit" type="button" onClick={() => window.location.reload()}>Cập nhật trạng thái</button> : <button className="button primary-button attendance-submit" type="button" onClick={() => void joinQueue()} disabled={!queueReady || !accepting || busy || offline}>{busy ? 'Đang kết nối…' : status === 'EXPIRED' ? 'Vào hàng đợi lại' : 'Bắt đầu điểm danh'}</button>}
         </div>}

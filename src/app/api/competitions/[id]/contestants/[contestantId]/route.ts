@@ -10,6 +10,8 @@ const schema = z.object({
   organization: z.string().trim().max(180).nullable().optional(),
   email: z.union([z.string().trim().email().max(255), z.literal(''), z.null()]).optional(),
   phone: z.string().trim().max(32).nullable().optional(),
+  entryId: z.string().uuid().optional(),
+  title: z.string().trim().max(180).optional(),
   status: z.enum(['ACTIVE', 'WITHDRAWN', 'DISQUALIFIED']).optional(),
 });
 type Context = { params: Promise<{ id: string; contestantId: string }> };
@@ -21,8 +23,12 @@ export async function PATCH(request: Request, context: Context) {
   if (!(await canManageCompetition(user, id))) return Response.json({ error: 'Bạn không có quyền sửa thông tin thí sinh.' }, { status: 403 });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: 'Thông tin thí sinh không hợp lệ.' }, { status: 400 });
-  const contestant = await prisma.contestant.findFirst({ where: { id: contestantId, competitionId: id }, select: { id: true, entries: { select: { roundId: true } } } });
+  const contestant = await prisma.contestant.findFirst({ where: { id: contestantId, competitionId: id }, select: { id: true, entries: { select: { id: true, roundId: true } } } });
   if (!contestant) return Response.json({ error: 'Không tìm thấy thí sinh.' }, { status: 404 });
+  const { title, entryId } = parsed.data;
+  if (title !== undefined && !contestant.entries.some((entry) => entry.id === entryId)) {
+    return Response.json({ error: 'Không tìm thấy lượt thi của thí sinh.' }, { status: 404 });
+  }
   for (const entry of contestant.entries) {
     const lockReason = await roundEditLockReason(prisma, id, entry.roundId);
     if (lockReason) return Response.json({ error: `Không thể sửa hồ sơ vì ${lockReason.toLocaleLowerCase('vi-VN')}` }, { status: 409 });
@@ -36,6 +42,9 @@ export async function PATCH(request: Request, context: Context) {
       phone: parsed.data.phone,
       status,
     } });
+    if (title !== undefined && entryId) {
+      await tx.competitionEntry.update({ where: { id: entryId, contestantId, competitionId: id }, data: { title: title || null } });
+    }
     if (status && status !== 'ACTIVE') await tx.competitionEntry.updateMany({ where: { contestantId, competitionId: id, status: 'ACTIVE' }, data: { status } });
     if (status === 'ACTIVE') await tx.competitionEntry.updateMany({ where: { contestantId, competitionId: id, status: { in: ['WITHDRAWN', 'DISQUALIFIED'] } }, data: { status: 'ACTIVE' } });
     await tx.auditEvent.create({ data: { competitionId: id, actorId: user.id, action: 'CONTESTANT_UPDATED', entityType: 'Contestant', entityId: contestantId, details: parsed.data as never } });

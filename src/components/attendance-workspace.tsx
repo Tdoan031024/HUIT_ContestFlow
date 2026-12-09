@@ -5,6 +5,8 @@ import { userErrorMessage } from '@/lib/user-error';
 import { attendanceTimeToIso, defaultAttendanceInputTime } from '@/lib/attendance-time';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
+import { useSearchParams } from 'next/navigation';
+import { maxAttendanceCustomFields, parseAttendanceCustomFields } from '@/lib/attendance-form';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/icons';
@@ -49,7 +51,25 @@ export function AttendanceWorkspace() {
   const [events, setEvents] = useState<AttendanceEvent[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('ALL');
+  const filterParam = useSearchParams().get('status') ?? '';
+  const filter = Object.hasOwn(eventStatuses, filterParam) ? filterParam : 'ALL';
+  function setFilter(value: string) {
+    window.history.replaceState(null, '', value === 'ALL' ? '/attendance' : `/attendance?status=${encodeURIComponent(value)}`);
+  }
+  const creatingRef = useRef(false);
+  const [creating, setCreating] = useState(false);
+  const [draftStart, setDraftStart] = useState('');
+  const [draftEnd, setDraftEnd] = useState('');
+  const invalidSchedule = Boolean(draftStart && draftEnd && draftEnd <= draftStart);
+  function openCreate() {
+    setDraftStart(defaultAttendanceInputTime(1, 9));
+    setDraftEnd(defaultAttendanceInputTime(1, 17));
+    setFormError('');
+    setShowCreate(true);
+  }
+  function closeCreate() {
+    if (!creatingRef.current) setShowCreate(false);
+  }
   const [showCreate, setShowCreate] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -93,12 +113,19 @@ export function AttendanceWorkspace() {
 
   async function createEvent(form: FormEvent<HTMLFormElement>) {
     form.preventDefault();
+    if (creatingRef.current || invalidSchedule) return;
     setFormError('');
     const formData = new FormData(form.currentTarget);
     const locationRequired = formData.get('locationRequired') === 'on';
     const latitude = String(formData.get('latitude') ?? '').trim();
     const longitude = String(formData.get('longitude') ?? '').trim();
-    const customFields = parseCustomFields(String(formData.get('customFieldLabels') ?? ''));
+    let customFields;
+    try {
+      customFields = parseAttendanceCustomFields(String(formData.get('customFieldLabels') ?? ''));
+    } catch (reason) {
+      setFormError(userErrorMessage(reason, 'Trường bổ sung không hợp lệ.'));
+      return;
+    }
     const body = {
       name: String(formData.get('name') ?? ''), description: String(formData.get('description') ?? ''), venue: String(formData.get('venue') ?? ''),
       eventStartsAt: attendanceTimeToIso(formData.get('eventStartsAt')), eventEndsAt: attendanceTimeToIso(formData.get('eventEndsAt')),
@@ -109,6 +136,8 @@ export function AttendanceWorkspace() {
       maxActiveCheckins: Number(formData.get('maxActiveCheckins') || 30), maxQueueSize: Number(formData.get('maxQueueSize') || 5000), customFields,
     };
     if (locationRequired && (!latitude || !longitude)) { setFormError('Chọn vị trí trên bản đồ hoặc tắt xác minh vị trí.'); return; }
+    creatingRef.current = true;
+    setCreating(true);
     try {
       const response = await fetch('/api/attendance', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error(await responseError(response));
@@ -117,6 +146,9 @@ export function AttendanceWorkspace() {
       await load();
     } catch (reason) {
       setFormError(userErrorMessage(reason, 'Không thể tạo sự kiện.'));
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
     }
   }
 
@@ -137,7 +169,7 @@ export function AttendanceWorkspace() {
   }
 
   return <div className="attendance-page attendance-index">
-    <PageHeader eyebrow="VẬN HÀNH SỰ KIỆN" title="Điểm danh" description="Mở điểm danh, chia sẻ liên kết và theo dõi người tham dự." action={<button className="button primary-button" type="button" onClick={() => { setFormError(''); setShowCreate(true); }}><Icon name="plus" size={17} /> Tạo sự kiện</button>} />
+    <PageHeader eyebrow="VẬN HÀNH SỰ KIỆN" title="Điểm danh" description="Mở điểm danh, chia sẻ liên kết và theo dõi người tham dự." action={<button className="button primary-button" type="button" onClick={openCreate}><Icon name="plus" size={17} /> Tạo sự kiện</button>} />
     {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => void load()}>Thử lại</button></Notice>}
 
@@ -165,7 +197,7 @@ export function AttendanceWorkspace() {
           const publicUrl = typeof window === 'undefined' ? `/check-in/${event.publicCode}` : `${window.location.origin}/check-in/${event.publicCode}`;
           return <article className="attendance-event-row" key={event.id}>
             <div className="attendance-event-main">
-              <div className="attendance-event-titleline"><Link href={`/attendance/${event.id}`}><h3>{event.name}</h3></Link><span className={`attendance-status ${status.className}`}><i />{status.label}</span></div>
+              <div className="attendance-event-titleline"><Link href={{ pathname: `/attendance/${event.id}`, query: filter !== 'ALL' ? { status: filter } : {} }}><h3>{event.name}</h3></Link><span className={`attendance-status ${status.className}`}><i />{status.label}</span></div>
               <p className="attendance-event-venue">{event.venue}</p>
               <div className="attendance-event-meta"><span><Icon name="calendar" size={15} /> {dateTime(event.eventStartsAt)}</span></div>
               {event.status !== 'DRAFT' && <a className="attendance-public-link" href={publicUrl} target="_blank" rel="noreferrer">Mở trang người tham gia <Icon name="arrow" size={14} /></a>}
@@ -173,38 +205,31 @@ export function AttendanceWorkspace() {
             <div className="attendance-event-progress"><div className="attendance-progress-label"><span>Đã có mặt</span><strong>{event.checkedIn}<i> / {event.expectedAttendees}</i></strong></div><div className="attendance-progress-track" role="progressbar" aria-label="Tiến độ điểm danh" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} aria-valuetext={`${percent}% đã điểm danh`}><span style={{ width: `${percent}%` }} /></div><small>{percent}% người tham dự</small></div>
             <div className="attendance-event-queue"><span>Hàng đợi</span><strong>{event.waiting}</strong><small>{event.active} đang xử lý</small></div>
             <div className="attendance-row-actions">
-              <Link className="button secondary-button small-button" href={`/attendance/${event.id}`}>Quản lý sự kiện</Link>
+              <Link className="button secondary-button small-button" href={{ pathname: `/attendance/${event.id}`, query: filter !== 'ALL' ? { status: filter } : {} }}>Quản lý sự kiện</Link>
               {event.status === 'DRAFT' || event.status === 'CLOSED' ? <button className="button secondary-button small-button" type="button" onClick={() => void changeStatus(event, 'OPEN')} disabled={busyId === event.id}>{busyId === event.id ? 'Đang mở…' : event.status === 'DRAFT' ? 'Mở điểm danh' : 'Mở lại'}</button> : null}
               {event.status === 'OPEN' ? <button className="button secondary-button small-button" type="button" onClick={() => void changeStatus(event, 'CLOSE')} disabled={busyId === event.id}>Đóng điểm danh</button> : null}
               {event.status === 'CLOSED' ? <button className="button secondary-button small-button" type="button" onClick={() => void changeStatus(event, 'COMPLETE')} disabled={busyId === event.id}>Hoàn tất</button> : null}
             </div>
           </article>;
         })}
-      </div> : <div className="attendance-empty"><span className="attendance-empty-mark"><Icon name="calendar" size={22} /></span><h3>{events.length ? 'Không tìm thấy sự kiện' : 'Chưa có sự kiện'}</h3><p>{events.length ? 'Thử từ khóa hoặc trạng thái khác.' : 'Tạo sự kiện để cấu hình thời gian, vị trí và luồng điểm danh.'}</p>{events.length ? <button className="button secondary-button" type="button" onClick={() => { setQuery(''); setFilter('ALL'); searchRef.current?.focus(); }}>Xóa bộ lọc</button> : <button className="button primary-button" type="button" onClick={() => { setFormError(''); setShowCreate(true); }}><Icon name="plus" size={17} /> Tạo sự kiện</button>}</div>}
+      </div> : <div className="attendance-empty"><span className="attendance-empty-mark"><Icon name="calendar" size={22} /></span><h3>{events.length ? 'Không tìm thấy sự kiện' : 'Chưa có sự kiện'}</h3><p>{events.length ? 'Thử từ khóa hoặc trạng thái khác.' : 'Tạo sự kiện để cấu hình thời gian, vị trí và luồng điểm danh.'}</p>{events.length ? <button className="button secondary-button" type="button" onClick={() => { setQuery(''); setFilter('ALL'); searchRef.current?.focus(); }}>Xóa bộ lọc</button> : <button className="button primary-button" type="button" onClick={openCreate}><Icon name="plus" size={17} /> Tạo sự kiện</button>}</div>}
     </section>
 
-    <Dialog open={showCreate} title="Tạo sự kiện" description="Thiết lập sự kiện và điều kiện xác nhận có mặt." onClose={() => setShowCreate(false)} className="attendance-modal">
-      <form className="attendance-create-form" onSubmit={createEvent}>
+    <Dialog open={showCreate} title="Tạo sự kiện" description="Thiết lập sự kiện và điều kiện xác nhận có mặt." onClose={closeCreate} className="attendance-modal">
+      {showCreate && <form className="attendance-create-form" onSubmit={createEvent}>
         <label className="field-label">Tên sự kiện *<input className="field-input" name="name" placeholder="Ví dụ: Hội thảo chuyên đề" maxLength={180} required /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" name="description" rows={2} maxLength={5000} placeholder="Thông tin hiển thị cho người tham gia" /></label>
         <label className="field-label">Địa điểm *<input className="field-input" name="venue" placeholder="Tòa nhà, phòng hoặc khu vực" maxLength={240} required /></label>
-        <div className="attendance-form-pair"><label className="field-label">Bắt đầu (giờ Việt Nam) *<input className="field-input" name="eventStartsAt" type="datetime-local" defaultValue={defaultAttendanceInputTime(1, 9)} required /></label><label className="field-label">Kết thúc (giờ Việt Nam) *<input className="field-input" name="eventEndsAt" type="datetime-local" defaultValue={defaultAttendanceInputTime(1, 17)} required /></label></div>
+        <div className="attendance-form-pair"><label className="field-label">Bắt đầu (giờ Việt Nam) *<input className="field-input" name="eventStartsAt" type="datetime-local" value={draftStart} onChange={(event) => setDraftStart(event.target.value)} required /></label><label className="field-label">Kết thúc (giờ Việt Nam) *<input className="field-input" name="eventEndsAt" type="datetime-local" value={draftEnd} onChange={(event) => setDraftEnd(event.target.value)} aria-invalid={invalidSchedule} aria-describedby={invalidSchedule ? 'attendance-create-schedule-error' : undefined} required /></label></div>
+        {invalidSchedule && <p className="field-help radius-error" id="attendance-create-schedule-error" role="alert">Thời gian kết thúc phải sau thời gian bắt đầu.</p>}
         <AttendanceLocationPicker active={showCreate} />
         <label className="field-label">Số người dự kiến *<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue="120" required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt xử lý song song *<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue="30" required /></label><label className="field-label">Giới hạn hàng đợi *<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue="5000" required /></label></div>
-        <label className="field-label">Trường thông tin bổ sung <span className="field-help">Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} maxLength={1200} placeholder={'Lớp | text | required\nEmail liên hệ | email | optional'} /></label>
+        <label className="field-label">Trường thông tin bổ sung <span className="field-help">Tối đa {maxAttendanceCustomFields} trường. Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} maxLength={1200} placeholder={'Lớp | text | required\nEmail liên hệ | email | optional'} /></label>
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked /> Ảnh chụp trực tiếp</label></div>
         {formError && <Notice tone="error">{formError}</Notice>}
-        <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setShowCreate(false)}>Hủy</button><button className="button primary-button" type="submit">Tạo bản nháp</button></div>
-      </form>
+        <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={closeCreate} disabled={creating}>Hủy</button><button className="button primary-button" type="submit" disabled={creating || invalidSchedule}>{creating ? 'Đang tạo…' : 'Tạo bản nháp'}</button></div>
+      </form>}
     </Dialog>
   </div>;
-}
-
-function parseCustomFields(value: string) {
-  return value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((line, index) => {
-    const [rawLabel, rawType, rawRequired] = line.split('|').map((part) => part.trim());
-    const type = rawType === 'email' || rawType === 'tel' ? rawType : 'text';
-    return { key: `extra_${index + 1}`, label: rawLabel, type, required: rawRequired?.toLowerCase() === 'required' };
-  });
 }
