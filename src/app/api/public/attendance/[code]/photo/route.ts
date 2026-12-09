@@ -1,3 +1,4 @@
+import { attendanceWindowState } from '@/lib/attendance-time';
 import { prisma } from '@/lib/prisma';
 import {
   consumeAttendanceRateLimit, getAttendanceToken, readLimitedBody, sha256, uploadRateLimitKey, saveAttendancePhoto,
@@ -13,7 +14,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   const tokenHash = sha256(token);
   const ticket = await prisma.attendanceQueueTicket.findUnique({ where: { tokenHash }, include: { event: true } });
   if (!ticket || ticket.event.publicCode !== code || ticket.status !== 'ACTIVE' || !ticket.activeUntil || ticket.activeUntil <= new Date()) return Response.json({ error: 'Lượt điểm danh chưa sẵn sàng hoặc đã hết hạn.' }, { status: 409 });
-  if (ticket.event.status !== 'OPEN') return Response.json({ error: 'Sự kiện đã đóng điểm danh.' }, { status: 409 });
+  if (attendanceWindowState(ticket.event) !== 'open') return Response.json({ error: 'Sự kiện đã đóng điểm danh.' }, { status: 409 });
   const contentLength = Number(request.headers.get('content-length') ?? 0);
   if (contentLength > 2_500_000) return Response.json({ error: 'Ảnh vượt quá dung lượng cho phép (2 MB).' }, { status: 413 });
   const retryAfter = await consumeAttendanceRateLimit(uploadRateLimitKey(code, tokenHash), 5, 60_000);

@@ -5,6 +5,8 @@ import { userErrorMessage } from '@/lib/user-error';
 import { attendanceInputTime, attendanceTimeToIso } from '@/lib/attendance-time';
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
+import { useSearchParams } from 'next/navigation';
+import { maxAttendanceCustomFields, parseAttendanceCustomFields } from '@/lib/attendance-form';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Dialog, Notice, PageHeader } from '@/components/ui';
@@ -40,6 +42,8 @@ async function readError(response: Response) {
 }
 
 export function AttendanceEventDetail({ eventId }: { eventId: string }) {
+  const listStatus = useSearchParams().get('status');
+  const listHref = listStatus ? `/attendance?status=${encodeURIComponent(listStatus)}` : '/attendance';
   const [event, setEvent] = useState<EventData | null>(null);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [audit, setAudit] = useState<AttendanceAudit[]>([]);
@@ -154,7 +158,13 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       setEditError('Chọn vị trí trên bản đồ hoặc tắt xác minh vị trí.');
       return;
     }
-    const customFields = parseCustomFields(String(form.get('customFieldLabels') ?? ''));
+    let customFields;
+    try {
+      customFields = parseAttendanceCustomFields(String(form.get('customFieldLabels') ?? ''));
+    } catch (reason) {
+      setEditError(userErrorMessage(reason, 'Trường bổ sung không hợp lệ.'));
+      return;
+    }
     const data = {
       name: String(form.get('name') ?? ''), description: String(form.get('description') ?? ''), venue: String(form.get('venue') ?? ''),
       eventStartsAt: attendanceTimeToIso(form.get('eventStartsAt')), eventEndsAt: attendanceTimeToIso(form.get('eventEndsAt')),
@@ -218,11 +228,11 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
 
   const checkedInPercent = event?.expectedAttendees ? Math.min(100, Math.round((event.checkedIn / event.expectedAttendees) * 100)) : 0;
 
-  if (loading && !event) return <div className="attendance-page"><Link href="/attendance" className="text-button">← Danh sách sự kiện</Link><div className="attendance-loading" role="status">Đang tải sự kiện…</div></div>;
-  if (!event) return <div className="attendance-page"><PageHeader title="Không tìm thấy sự kiện" description={error} action={<Link href="/attendance" className="button secondary-button">Danh sách sự kiện</Link>} />{error && <Notice tone="error">{error}</Notice>}</div>;
+  if (loading && !event) return <div className="attendance-page"><Link href={listHref} className="text-button">← Danh sách sự kiện</Link><div className="attendance-loading" role="status">Đang tải sự kiện…</div></div>;
+  if (!event) return <div className="attendance-page"><PageHeader title="Không tìm thấy sự kiện" description={error} action={<Link href={listHref} className="button secondary-button">Danh sách sự kiện</Link>} />{error && <Notice tone="error">{error}</Notice>}</div>;
 
   return <div className="attendance-page attendance-detail-page">
-    <PageHeader eyebrow="ĐIỂM DANH / SỰ KIỆN" title={event.name} description={`${event.venue} · ${formatDate(event.eventStartsAt)}`} action={<Link href="/attendance" className="button secondary-button"><Icon name="arrow-left" size={16} /> Danh sách</Link>} />
+    <PageHeader eyebrow="ĐIỂM DANH / SỰ KIỆN" title={event.name} description={`${event.venue} · ${formatDate(event.eventStartsAt)}`} action={<Link href={listHref} className="button secondary-button"><Icon name="arrow-left" size={16} /> Danh sách</Link>} />
     {notice && <Notice tone="success">{notice}</Notice>}
     {error && <Notice tone="error">{error} <button className="text-button" type="button" onClick={() => void reload()}>Tải lại</button></Notice>}
     <div className="attendance-detail-toolbar">
@@ -310,7 +320,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         {editOpen && <AttendanceLocationPicker latitude={event.latitude} longitude={event.longitude} radius={event.geofenceRadiusMeters} required={event.locationRequired} />}
         <label className="field-label">Số người dự kiến<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue={event.expectedAttendees} required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt song song<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue={event.maxActiveCheckins} required /></label><label className="field-label">Giới hạn hàng đợi<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue={event.maxQueueSize} required /></label></div>
-        <label className="field-label">Trường bổ sung <span className="field-help">Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} placeholder={'Mã lớp | text | required\nEmail liên hệ | email | optional'} defaultValue={event.customFields.map((field) => `${field.label} | ${field.type} | ${field.required ? 'required' : 'optional'}`).join('\n')} /></label>
+        <label className="field-label">Trường bổ sung <span className="field-help">Tối đa {maxAttendanceCustomFields} trường. Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} placeholder={'Mã lớp | text | required\nEmail liên hệ | email | optional'} defaultValue={event.customFields.map((field) => `${field.label} | ${field.type} | ${field.required ? 'required' : 'optional'}`).join('\n')} /></label>
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked={event.photoRequired} /> Ảnh chụp trực tiếp</label></div>
         {editError && <Notice tone="error">{editError}</Notice>}
         <div className="attendance-form-actions"><button className="button secondary-button" type="button" onClick={() => setEditOpen(false)}>Hủy</button><button className="button primary-button" type="submit">Lưu thay đổi</button></div>
@@ -330,14 +340,6 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
       {photoRecord && <img className="attendance-record-photo" src={`/api/attendance/${event.id}/records/${photoRecord.id}/photo`} alt={`Ảnh điểm danh của ${photoRecord.fullName}`} />}
     </Dialog>
   </div>;
-}
-
-function parseCustomFields(value: string) {
-  return value.split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 12).map((line, index) => {
-    const [rawLabel, rawType, rawRequired] = line.split('|').map((part) => part.trim());
-    const type = rawType === 'email' || rawType === 'tel' ? rawType : 'text';
-    return { key: `extra_${index + 1}`, label: rawLabel, type, required: rawRequired?.toLowerCase() === 'required' };
-  });
 }
 
 function auditLabel(action: string) {

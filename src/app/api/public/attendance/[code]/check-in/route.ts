@@ -1,3 +1,5 @@
+import { maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
+import { attendanceWindowState } from '@/lib/attendance-time';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import {
@@ -13,7 +15,7 @@ const submissionSchema = z.object({
   studentId: z.string().trim().max(80).optional().default(''),
   email: z.string().trim().email().max(255).optional().or(z.literal('')).default(''),
   organization: z.string().trim().max(180).optional().default(''),
-  customAnswers: z.record(z.string(), z.string().max(500)).default({}),
+  customAnswers: z.record(z.string(), z.string().max(maxAttendanceCustomAnswerLength)).default({}),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   accuracy: z.number().min(0).max(5000).nullable().optional(),
@@ -38,7 +40,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   const reject = (status: number, reasonCode: string, message: string) => failedResponse(ticket.eventId, request, status, reasonCode, message, ticket.id);
   if (ticket.record) return Response.json({ ok: true, duplicate: true, checkedInAt: ticket.record.checkedInAt }, { headers: { 'Cache-Control': 'private, no-store' } });
   if (ticket.status !== 'ACTIVE' || !ticket.activeUntil || ticket.activeUntil <= new Date()) return reject(409, 'QUEUE_EXPIRED', 'Lượt điểm danh đã hết hạn. Hãy vào lại hàng đợi.');
-  if (ticket.event.status !== 'OPEN') return reject(409, 'EVENT_CLOSED', 'Sự kiện đã đóng điểm danh.');
+  if (attendanceWindowState(ticket.event) !== 'open') return reject(409, 'EVENT_CLOSED', 'Sự kiện đã đóng điểm danh.');
   const now = new Date();
   const retryAfter = await consumeAttendanceRateLimit(checkinRateLimitKey(code, request), 300, 60_000);
   if (retryAfter) return Response.json({ error: 'Có quá nhiều yêu cầu. Hãy thử lại sau.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(retryAfter / 1000)) } });
@@ -76,8 +78,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const record = await prisma.$transaction(async (tx) => {
       const freshTicket = await tx.attendanceQueueTicket.findUnique({ where: { id: ticket.id }, select: { status: true, activeUntil: true } });
       if (!freshTicket || freshTicket.status !== 'ACTIVE' || !freshTicket.activeUntil || freshTicket.activeUntil <= new Date()) throw new Error('TICKET_EXPIRED');
-      const freshEvent = await tx.attendanceEvent.findUnique({ where: { id: ticket.eventId }, select: { status: true } });
-      if (!freshEvent || freshEvent.status !== 'OPEN') throw new Error('EVENT_CLOSED');
+      const freshEvent = await tx.attendanceEvent.findUnique({ where: { id: ticket.eventId }, select: { status: true, checkInStartsAt: true, checkInEndsAt: true } });
+      if (!freshEvent || attendanceWindowState(freshEvent) !== 'open') throw new Error('EVENT_CLOSED');
       const created = await tx.attendanceRecord.create({ data: {
         eventId: ticket.eventId, ticketId: ticket.id, idempotencyKey, identityHash,
         fullName: data.fullName, studentId: data.studentId || null, email: data.email || null,

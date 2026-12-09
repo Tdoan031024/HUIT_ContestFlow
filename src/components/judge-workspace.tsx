@@ -1,5 +1,7 @@
 'use client';
 
+import { normalizeVietnameseSearch } from '@/lib/search-text';
+
 import { userErrorMessage } from '@/lib/user-error';
 
 import Link from 'next/link';
@@ -82,9 +84,9 @@ export function JudgeTasks() {
     return selected;
   }, [tasks, selectedCompetitionId]);
   const filteredTasks = useMemo(() => {
-    const query = entrySearch.trim().toLocaleLowerCase('vi');
+    const query = normalizeVietnameseSearch(entrySearch.trim());
     return availableTasks.filter((task) => {
-      const text = `${task.competition.name} ${task.entry.code} ${task.entry.displayName} ${task.entry.title ?? ''} ${task.entry.organization ?? ''}`.toLocaleLowerCase('vi');
+      const text = normalizeVietnameseSearch(`${task.competition.name} ${task.entry.code} ${task.entry.displayName} ${task.entry.title ?? ''} ${task.entry.organization ?? ''}`);
       const submitted = task.scoreSheet?.status === 'SUBMITTED';
       return (statusFilter === 'SUBMITTED' ? submitted : !submitted) && (!query || text.includes(query));
     });

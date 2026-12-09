@@ -1,3 +1,5 @@
+import { maxAttendanceCustomFields } from '@/lib/attendance-form';
+import { attendanceWindowState } from '@/lib/attendance-time';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -27,7 +29,7 @@ export const attendanceEventInput = z.object({
     label: z.string().trim().min(1).max(100),
     type: z.enum(['text', 'email', 'tel']),
     required: z.boolean(),
-  })).max(12).default([]),
+  })).max(maxAttendanceCustomFields).default([]),
 }).superRefine((data, ctx) => {
   const eventStarts = Date.parse(data.eventStartsAt);
   const eventEnds = Date.parse(data.eventEndsAt);
@@ -118,6 +120,11 @@ export async function promoteOneWaitingTicket(eventId: string) {
   const now = new Date();
   try {
     return await prisma.$transaction(async (tx) => {
+      const event = await tx.attendanceEvent.findUnique({
+        where: { id: eventId },
+        select: { status: true, checkInStartsAt: true, checkInEndsAt: true },
+      });
+      if (!event || attendanceWindowState(event, now.getTime()) !== 'open') return false;
       const [ticket, slot] = await Promise.all([
         tx.attendanceQueueTicket.findFirst({ where: { eventId, status: 'WAITING' }, orderBy: { createdAt: 'asc' }, select: { id: true } }),
         tx.attendanceCapacitySlot.findFirst({ where: { eventId, ticketId: null }, orderBy: { slotNo: 'asc' }, select: { id: true } }),

@@ -2,6 +2,7 @@
 
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
+import { useUnsavedNavigation } from '@/lib/use-unsaved-navigation';
 import { normalizeVietnameseSearch } from '@/lib/search-text';
 import { userErrorMessage } from '@/lib/user-error';
 
@@ -69,10 +70,12 @@ export function CompetitionWorkspace({ id, section }: { id: string; section: str
     const value = params.get(key);
     if (value) resultFilters.set(key, value);
   }
+  const listQuery = params.get('listQ');
+  const listHref = listQuery ? `/competitions?q=${encodeURIComponent(listQuery)}` : '/competitions';
   const backToResults = currentSection === 'scores' && params.get('from') === 'results';
   const backHref = backToResults
     ? `/competitions/${id}/results${resultFilters.size ? `?${resultFilters}` : ''}`
-    : currentSection === 'overview' ? '/competitions' : `/competitions/${id}`;
+    : currentSection === 'overview' ? listHref : `/competitions/${id}`;
   const backLabel = backToResults ? 'Quay lại kết quả' : currentSection === 'overview'
     ? 'Quay lại danh sách cuộc thi' : 'Quay lại tổng quan cuộc thi';
   return <div className={`competition-workspace-page${currentSection === 'overview' ? ' competition-overview-page' : ''}`}>
@@ -100,6 +103,17 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const detailsForm = useRef<HTMLFormElement>(null);
+  useUnsavedNavigation(() => {
+    if (!showCompetitionDetails || !detailsForm.current) return false;
+    const form = new FormData(detailsForm.current);
+    const pointChanged = (key: 'latitude' | 'longitude') => String(form.get(key) ?? '') !==
+      (competition[key] == null ? '' : Number(competition[key]).toFixed(7));
+    return name !== competition.name || description !== (competition.description ?? '')
+      || organizingUnit !== (competition.organizingUnit ?? '')
+      || startsAt !== toDateTimeInput(competition.startsAt) || endsAt !== toDateTimeInput(competition.endsAt)
+      || form.get('location') !== (competition.location ?? '') || pointChanged('latitude') || pointChanged('longitude');
+  });
   useEffect(() => { setName(competition.name); setDescription(competition.description ?? ''); setOrganizingUnit(competition.organizingUnit ?? ''); setStartsAt(toDateTimeInput(competition.startsAt)); setEndsAt(toDateTimeInput(competition.endsAt)); }, [competition]);
   async function saveDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -135,7 +149,7 @@ function Overview({ competition, onReload }: { competition: Competition; onReloa
       </Link>)}</div>
     </section>
     <SectionCard title="Thông tin cuộc thi" subtitle={showCompetitionDetails ? 'Cập nhật thông tin rồi lưu thay đổi.' : 'Thông tin cơ bản của cuộc thi.'} action={<button className="text-button competition-info-toggle" type="button" aria-expanded={showCompetitionDetails} onClick={() => showCompetitionDetails ? cancelDetailsEdit() : setShowCompetitionDetails(true)}>{showCompetitionDetails ? 'Hủy' : 'Chỉnh sửa'}</button>}>
-      {showCompetitionDetails ? <form className="form-stack" onSubmit={saveDetails}>
+      {showCompetitionDetails ? <form className="form-stack" ref={detailsForm} onSubmit={saveDetails}>
         <label className="field-label">Tên cuộc thi<input className="field-input" value={name} onChange={(event) => setName(event.target.value)} required minLength={3} maxLength={180} /></label>
         <label className="field-label">Mô tả<textarea className="field-textarea" value={description} onChange={(event) => setDescription(event.target.value)} maxLength={5000} /></label>
         <label className="field-label">Đơn vị tổ chức<input className="field-input" value={organizingUnit} onChange={(event) => setOrganizingUnit(event.target.value)} maxLength={180} /></label>
@@ -179,7 +193,8 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [reordering, setReordering] = useState(false);
-  const [editing, setEditing] = useState<ContestantItem | null>(null);
+  const [editing, setEditing] = useState<{ contestant: ContestantItem; entry: EntryRow } | null>(null);
+  const [formDirty, setFormDirty] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [existingId, setExistingId] = useState('');
   const [search, setSearch] = useState('');
@@ -203,13 +218,20 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
     catch (reason) { setError(errorText(reason)); }
   }
   useEffect(() => { setItems(null); void load(); }, [id, round.id]);
+  function closeContestantForm() {
+    if (busy || (formDirty && !window.confirm('Bỏ các thay đổi chưa lưu của thí sinh?'))) return;
+    setFormOpen(false);
+    setEditing(null);
+    setError('');
+    setFormDirty(false);
+  }
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); setNotice(''); setBusy(true);
     const targetForm = event.currentTarget;
     const form = new FormData(targetForm);
     try {
       if (editing) {
-        await api(`/api/competitions/${id}/contestants/${editing.id}`, { method: 'PATCH', body: { displayName: form.get('displayName'), organization: form.get('organization'), email: form.get('email'), phone: form.get('phone') } });
+        await api(`/api/competitions/${id}/contestants/${editing.contestant.id}`, { method: 'PATCH', body: { displayName: form.get('displayName'), organization: form.get('organization'), email: form.get('email'), phone: form.get('phone'), entryId: editing.entry.id, title: form.get('title') } });
         setEditing(null); setFormOpen(false); setNotice('Đã cập nhật hồ sơ thí sinh.');
       } else {
         await api(`/api/competitions/${id}/contestants`, { method: 'POST', body: { displayName: form.get('displayName'), organization: form.get('organization'), email: form.get('email'), phone: form.get('phone'), title: form.get('title') } });
@@ -283,7 +305,7 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
   return <><div className="contestant-page">
     {error && !formOpen && !csvPreview && <Notice tone="error">{error}</Notice>}{notice && <Notice tone="success">{notice}</Notice>}
     {dataLocked && <Notice tone="warning">Danh sách đã khóa vì hoạt động chấm đã bắt đầu. Lịch sử điểm được giữ nguyên.</Notice>}
-    <SectionCard title="Danh sách dự thi" subtitle={`${orderedEntries.length} thí sinh · ${submittedSheets} phiếu chấm`} action={<div className="contestant-heading-actions"><button className="button primary-button small-button" type="button" disabled={dataLocked} onClick={() => { setEditing(null); setError(''); setFormOpen(true); }}>＋ Thêm thí sinh</button><div className="contestant-csv-menu" ref={csvMenuRef} onBlur={(event) => {
+    <SectionCard title="Danh sách dự thi" subtitle={`${orderedEntries.length} thí sinh · ${submittedSheets} phiếu chấm`} action={<div className="contestant-heading-actions"><button className="button primary-button small-button" type="button" disabled={dataLocked} onClick={() => { setEditing(null); setFormDirty(false); setError(''); setFormOpen(true); }}>＋ Thêm thí sinh</button><div className="contestant-csv-menu" ref={csvMenuRef} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setCsvMenuOpen(false);
     }} onKeyDown={(event) => {
       if (!csvMenuOpen && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
@@ -316,18 +338,18 @@ function Contestants({ id, round, refreshCompetition }: { id: string; round: Rou
         return <article className="contestant-entry-card" key={entry.id}>
           <span className="contestant-entry-order" aria-label={`Thứ tự ${entry.sequence}`}>{entry.sequence}</span>
           <div className="contestant-entry-main"><div className="contestant-entry-title"><strong>{item.displayName}</strong><span className="contestant-entry-code">{entry.entryCode}</span></div>{entry.title && <p className="contestant-entry-project">{entry.title}</p>}<div className="contestant-entry-meta"><span>{item.organization || 'Chưa có đơn vị'}</span><span>{entry._count.scoreSheets} phiếu chấm</span><StatusPill value={entry.status} /></div></div>
-          <div className="contestant-entry-actions"><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} lên trên`} title="Đưa lên" disabled={reordering || dataLocked || index === 0} onClick={() => void moveEntry(entry.id, -1)}>↑</button><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} xuống dưới`} title="Đưa xuống" disabled={reordering || dataLocked || index === orderedEntries.length - 1} onClick={() => void moveEntry(entry.id, 1)}>↓</button><button className="button secondary-button small-button" type="button" aria-label={`Sửa ${item.displayName} (${entry.entryCode})`} disabled={dataLocked} onClick={() => { setEditing(item); setError(''); setFormOpen(true); }}>Sửa</button><button className="button danger-button small-button" type="button" aria-label={`Rút ${item.displayName} (${entry.entryCode})`} disabled={dataLocked || busy} onClick={async () => { const accepted = await confirm({ title: 'Rút thí sinh khỏi cuộc thi?', description: `Rút ${item.displayName}? Lịch sử điểm vẫn được giữ lại.`, confirmLabel: 'Rút thí sinh', danger: true }); if (!accepted) return; setError(''); setNotice(''); setBusy(true); try { await api(`/api/competitions/${id}/contestants/${item.id}`, { method: 'DELETE' }); setNotice('Đã rút thí sinh; lịch sử điểm được giữ lại.'); await load(); await refreshCompetition(); } catch (reason) { setError(errorText(reason)); } finally { setBusy(false); } }}>Rút</button></div>
+          <div className="contestant-entry-actions"><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} lên trên`} title="Đưa lên" disabled={reordering || dataLocked || index === 0} onClick={() => void moveEntry(entry.id, -1)}>↑</button><button className="contestant-order-button" type="button" aria-label={`Đưa ${item.displayName} xuống dưới`} title="Đưa xuống" disabled={reordering || dataLocked || index === orderedEntries.length - 1} onClick={() => void moveEntry(entry.id, 1)}>↓</button><button className="button secondary-button small-button" type="button" aria-label={`Sửa ${item.displayName} (${entry.entryCode})`} disabled={dataLocked} onClick={() => { setEditing({ contestant: item, entry }); setFormDirty(false); setError(''); setFormOpen(true); }}>Sửa</button><button className="button danger-button small-button" type="button" aria-label={`Rút ${item.displayName} (${entry.entryCode})`} disabled={dataLocked || busy} onClick={async () => { const accepted = await confirm({ title: 'Rút thí sinh khỏi cuộc thi?', description: `Rút ${item.displayName}? Lịch sử điểm vẫn được giữ lại.`, confirmLabel: 'Rút thí sinh', danger: true }); if (!accepted) return; setError(''); setNotice(''); setBusy(true); try { await api(`/api/competitions/${id}/contestants/${item.id}`, { method: 'DELETE' }); setNotice('Đã rút thí sinh; lịch sử điểm được giữ lại.'); await load(); await refreshCompetition(); } catch (reason) { setError(errorText(reason)); } finally { setBusy(false); } }}>Rút</button></div>
         </article>;
       })}</div>}
     </SectionCard>
     {items?.some((item) => !item.entries.length) && <SectionCard title="Hồ sơ chưa tham gia" subtitle="Thêm hồ sơ đã có vào danh sách dự thi."><form className="contestant-existing-form" onSubmit={registerExisting}><label className="field-label">Chọn hồ sơ<AppSelect className="field-select" value={existingId} onValueChange={setExistingId} placeholder="Chọn thí sinh…" disabled={dataLocked} options={items.filter((item) => !item.entries.length).map((item) => ({ value: item.id, label: item.displayName }))} /></label><button className="button secondary-button" type="submit" disabled={dataLocked || !existingId}>Thêm vào cuộc thi</button></form></SectionCard>}
-    <Dialog open={formOpen} title={editing ? 'Sửa thông tin thí sinh' : 'Thêm thí sinh'} description={editing ? 'Cập nhật hồ sơ thí sinh trong cuộc thi.' : 'Nhập thông tin thí sinh hoặc đội dự thi.'} onClose={() => { setFormOpen(false); setEditing(null); setError(''); }} className="contestant-form-dialog">
-      {formOpen && <>{error && <Notice tone="error">{error}</Notice>}<form className="form-stack" key={editing?.id ?? 'new'} onSubmit={add}>
-        <label className="field-label">Tên thí sinh hoặc đội *<input className="field-input" name="displayName" required minLength={2} maxLength={180} defaultValue={editing?.displayName ?? ''} placeholder="Nguyễn Văn A / Đội Innovate" disabled={dataLocked} /></label>
-        {!editing && <label className="field-label">Tên đề tài / sản phẩm<input className="field-input" name="title" maxLength={180} placeholder="Tên đề tài dự thi" disabled={dataLocked} /></label>}
-        <label className="field-label">Trường / đơn vị<input className="field-input" name="organization" maxLength={180} defaultValue={editing?.organization ?? ''} placeholder="Khoa Công nghệ thông tin" disabled={dataLocked} /></label>
-        <div className="form-grid"><label className="field-label">Email<input className="field-input" name="email" type="email" defaultValue={editing?.email ?? ''} disabled={dataLocked} /></label><label className="field-label">Điện thoại<input className="field-input" name="phone" inputMode="tel" maxLength={32} defaultValue={editing?.phone ?? ''} disabled={dataLocked} /></label></div>
-        <div className="contestant-form-actions"><button type="button" className="button secondary-button" onClick={() => { setFormOpen(false); setEditing(null); setError(''); }}>Hủy</button><button className="button primary-button" disabled={busy || dataLocked}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm thí sinh'}</button></div>
+    <Dialog open={formOpen} title={editing ? 'Sửa thông tin thí sinh' : 'Thêm thí sinh'} description={editing ? 'Cập nhật hồ sơ thí sinh trong cuộc thi.' : 'Nhập thông tin thí sinh hoặc đội dự thi.'} onClose={closeContestantForm} className="contestant-form-dialog">
+      {formOpen && <>{error && <Notice tone="error">{error}</Notice>}<form className="form-stack" key={editing?.entry.id ?? 'new'} onSubmit={add} onChange={() => setFormDirty(true)}>
+        <label className="field-label">Tên thí sinh hoặc đội *<input className="field-input" name="displayName" required minLength={2} maxLength={180} defaultValue={editing?.contestant.displayName ?? ''} placeholder="Nguyễn Văn A / Đội Innovate" disabled={dataLocked} /></label>
+        <label className="field-label">Tên đề tài / sản phẩm<input className="field-input" name="title" maxLength={180} defaultValue={editing?.entry.title ?? ''} placeholder="Tên đề tài dự thi" disabled={dataLocked} /></label>
+        <label className="field-label">Trường / đơn vị<input className="field-input" name="organization" maxLength={180} defaultValue={editing?.contestant.organization ?? ''} placeholder="Khoa Công nghệ thông tin" disabled={dataLocked} /></label>
+        <div className="form-grid"><label className="field-label">Email<input className="field-input" name="email" type="email" defaultValue={editing?.contestant.email ?? ''} disabled={dataLocked} /></label><label className="field-label">Điện thoại<input className="field-input" name="phone" inputMode="tel" maxLength={32} defaultValue={editing?.contestant.phone ?? ''} disabled={dataLocked} /></label></div>
+        <div className="contestant-form-actions"><button type="button" className="button secondary-button" onClick={closeContestantForm}>Hủy</button><button className="button primary-button" disabled={busy || dataLocked}>{busy ? 'Đang lưu…' : editing ? 'Lưu thay đổi' : 'Thêm thí sinh'}</button></div>
       </form></>}
     </Dialog>
     <Dialog open={Boolean(csvPreview)} title="Xem trước tệp CSV" description={csvPreview ? `${csvPreview.totalRows} dòng · Kiểm tra dữ liệu trước khi thêm.` : undefined} onClose={() => { setCsvPreview(null); setPendingCsv(''); setError(''); }} className="contestant-csv-dialog">
@@ -357,7 +379,10 @@ function Judges({ id, round, refreshCompetition }: { id: string; round: Round; r
   const assignedJudgeIds = new Set((assignments ?? []).map((item) => item.user.id));
   const availableJudges = judges.filter((judge) => judge.isActive && !assignedJudgeIds.has(judge.id));
   const hasActiveJudges = judges.some((judge) => judge.isActive);
-  const filteredJudges = availableJudges.filter((judge) => `${judge.fullName} ${judge.username ?? ''} ${judge.email ?? ''}`.toLocaleLowerCase('vi').includes(judgeQuery.trim().toLocaleLowerCase('vi')));
+  const normalizedJudgeQuery = normalizeVietnameseSearch(judgeQuery.trim());
+  const filteredJudges = availableJudges.filter((judge) =>
+    normalizeVietnameseSearch(`${judge.fullName} ${judge.username ?? ''} ${judge.email ?? ''}`).includes(normalizedJudgeQuery),
+  );
   function toggleJudge(judgeId: string) {
     setSelectedJudgeIds((selected) => selected.includes(judgeId) ? selected.filter((id) => id !== judgeId) : [...selected, judgeId]);
   }
@@ -464,6 +489,11 @@ function LiveControl({ id, round, refreshCompetition }: { id: string; round: Rou
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [entrySearch, setEntrySearch] = useState('');
+  const normalizedEntrySearch = normalizeVietnameseSearch(entrySearch.trim());
+  const visibleEntries = entries.filter((entry) =>
+    normalizeVietnameseSearch(`${entry.entryCode} ${entry.contestant.displayName}`).includes(normalizedEntrySearch),
+  );
   const canSelectEntry = session?.state === 'LIVE' || session?.state === 'PAUSED';
   async function load() {
     try {
@@ -524,7 +554,11 @@ function LiveControl({ id, round, refreshCompetition }: { id: string; round: Rou
       </>}
     </SectionCard>
     <SectionCard title="Danh sách lượt thi" subtitle={session ? `${entries.length} lượt thi đang hoạt động` : undefined}>
-      {!session ? (loadError ? null : <Loading label="Đang tải danh sách lượt thi…" />) : entries.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>THỨ TỰ</th><th>MÃ DỰ THI</th><th>THÍ SINH / ĐỘI</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.id}><td data-label="Thứ tự">{entry.sequence}</td><td data-label="Mã dự thi"><strong>{entry.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{entry.contestant.displayName}</strong><div className="field-help">{entry.title || entry.contestant.organization || ''}</div></td><td data-label="Trạng thái"><StatusPill value={session?.currentEntry?.id === entry.id ? 'LIVE' : entry.status} /></td><td data-label="Thao tác"><button className="button secondary-button small-button" disabled={busy || !canSelectEntry} onClick={() => void action('select', entry.id)}>Chọn lượt này</button></td></tr>)}</tbody></table></div> : <EmptyState title="Chưa có thí sinh" description="Thêm thí sinh vào cuộc thi trước khi bắt đầu." />}
+      {session && entries.length > 0 && <label className="field-label">Tìm lượt thi
+        <input className="filter-input" type="search" placeholder="Mã dự thi hoặc tên thí sinh" value={entrySearch} onChange={(event) => setEntrySearch(event.target.value)} />
+      </label>}
+      {normalizedEntrySearch && <p className="field-help" role="status">Hiển thị {visibleEntries.length} / {entries.length} lượt thi</p>}
+      {!session ? (loadError ? null : <Loading label="Đang tải danh sách lượt thi…" />) : visibleEntries.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="Bảng danh sách lượt thi"><table className="data-table"><thead><tr><th>THỨ TỰ</th><th>MÃ DỰ THI</th><th>THÍ SINH / ĐỘI</th><th>TRẠNG THÁI</th><th></th></tr></thead><tbody>{visibleEntries.map((entry) => <tr key={entry.id}><td data-label="Thứ tự">{entry.sequence}</td><td data-label="Mã dự thi"><strong>{entry.entryCode}</strong></td><td data-label="Thí sinh / đội"><strong>{entry.contestant.displayName}</strong><div className="field-help">{entry.title || entry.contestant.organization || ''}</div></td><td data-label="Trạng thái"><StatusPill value={session?.currentEntry?.id === entry.id ? 'LIVE' : entry.status} /></td><td data-label="Thao tác"><button className="button secondary-button small-button" disabled={busy || !canSelectEntry} onClick={() => void action('select', entry.id)}>Chọn lượt này</button></td></tr>)}</tbody></table></div> : entries.length ? <EmptyState title="Không tìm thấy lượt thi" description="Thử tên hoặc mã dự thi khác." /> : <EmptyState title="Chưa có thí sinh" description="Thêm thí sinh vào cuộc thi trước khi bắt đầu." />}
     </SectionCard>
     {textPromptDialog}{confirmationDialog}
   </div>;

@@ -14,3 +14,14 @@ export function defaultAttendanceInputTime(daysAhead: number, hour: number) {
   vietnamTime.setUTCHours(hour, 0, 0, 0);
   return vietnamTime.toISOString().slice(0, 16);
 }
+
+export function attendanceWindowState(event: {
+  status: string;
+  checkInStartsAt: string | Date;
+  checkInEndsAt: string | Date;
+}, now = Date.now()) {
+  if (event.status !== 'OPEN') return event.status === 'DRAFT' ? 'pending' : 'closed';
+  if (now < new Date(event.checkInStartsAt).getTime()) return 'pending';
+  if (now >= new Date(event.checkInEndsAt).getTime()) return 'closed';
+  return 'open';
+}

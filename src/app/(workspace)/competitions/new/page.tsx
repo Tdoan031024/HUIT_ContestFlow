@@ -4,9 +4,10 @@ import { AttendanceLocationPicker } from '@/components/attendance-location-picke
 
 import { userErrorMessage } from '@/lib/user-error';
 
+import { useUnsavedNavigation } from '@/lib/use-unsaved-navigation';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Notice, PageHeader, SectionCard } from '@/components/ui';
 
 export default function NewCompetitionPage() {
@@ -16,34 +17,9 @@ export default function NewCompetitionPage() {
   const formRef = useRef<HTMLFormElement>(null);
   const saved = useRef(false);
 
-  useEffect(() => {
-    function hasUnsavedChanges() {
-      return !saved.current && formRef.current
-        && [...new FormData(formRef.current).values()].some((value) => typeof value === 'string' && value.trim());
-    }
-    function confirmNavigation(event: MouseEvent) {
-      if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (!(link instanceof HTMLAnchorElement) || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-      const target = new URL(link.href);
-      if (target.origin !== location.origin || target.pathname === location.pathname || !hasUnsavedChanges()) return;
-      if (!window.confirm('Bạn có thay đổi chưa lưu. Bạn muốn rời trang?')) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-    function confirmUnload(event: BeforeUnloadEvent) {
-      if (!hasUnsavedChanges()) return;
-      event.preventDefault();
-      event.returnValue = true;
-    }
-    document.addEventListener('click', confirmNavigation, true);
-    window.addEventListener('beforeunload', confirmUnload);
-    return () => {
-      document.removeEventListener('click', confirmNavigation, true);
-      window.removeEventListener('beforeunload', confirmUnload);
-    };
-  }, []);
+  useUnsavedNavigation(() => !saved.current && Boolean(formRef.current
+    && [...new FormData(formRef.current).values()].some((value) => typeof value === 'string' && value.trim())));
+
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); setBusy(true);
