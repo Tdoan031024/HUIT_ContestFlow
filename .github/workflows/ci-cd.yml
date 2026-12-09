@@ -42,7 +42,11 @@ jobs:
 
       - name: Package cPanel release
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
-        run: tar -czf hcf-cpanel-release.tar.gz app.cjs .next public package.json package-lock.json prisma prisma.config.ts next.config.ts src/generated/prisma
+        run: |
+          mkdir -p migration-tools
+          node -e 'const { packages } = require("./package-lock.json"); require("fs").writeFileSync("migration-tools/package.json", JSON.stringify({ private: true, dependencies: { prisma: packages["node_modules/prisma"].version, dotenv: packages["node_modules/dotenv"].version } }));'
+          npm --prefix migration-tools install --package-lock-only --ignore-scripts --no-audit --no-fund
+          tar -czf hcf-cpanel-release.tar.gz app.cjs .next public package.json package-lock.json prisma prisma.config.ts next.config.ts src/generated/prisma migration-tools
 
       - name: Verify docs are excluded from cPanel release
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
@@ -118,17 +122,17 @@ jobs:
             ARCHIVE="$APP_PATH/hcf-cpanel-release.tar.gz"
             MIGRATION_DIR=$(mktemp -d "$HOME/.contestflow-migrate.XXXXXXXX")
             trap 'rm -rf -- "$MIGRATION_DIR"' EXIT
-            tar -xzf "$ARCHIVE" -C "$MIGRATION_DIR" package.json package-lock.json prisma prisma.config.ts
-            if [ -f "$APP_PATH/.env" ]; then
-              ln -s "$APP_PATH/.env" "$MIGRATION_DIR/.env"
-            fi
+            tar -xzf "$ARCHIVE" -C "$MIGRATION_DIR" prisma prisma.config.ts migration-tools
+            mv "$MIGRATION_DIR/migration-tools/"package*.json "$MIGRATION_DIR/"
+            [ ! -f "$APP_PATH/.env" ] || ln -s "$APP_PATH/.env" "$MIGRATION_DIR/.env"
             (
               cd "$MIGRATION_DIR"
-              npm ci --include=dev --no-audit --no-fund
-              npm run db:deploy
+              npm ci --omit=dev --no-audit --no-fund
+              echo "Applying Prisma migrations"
+              ./node_modules/.bin/prisma migrate deploy
               ./node_modules/.bin/prisma migrate status
             )
-            tar -xzf "$ARCHIVE" -C "$APP_PATH"
+            tar --exclude=migration-tools -xzf "$ARCHIVE" -C "$APP_PATH"
             rm -f "$ARCHIVE"
             npm ci --omit=dev --no-audit --no-fund
             mkdir -p tmp

@@ -905,8 +905,10 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
   .attendance-map-search, .attendance-map-summary { grid-template-columns: minmax(0, 1fr); }
   .attendance-location-picker .field-input { font-size: 16px; }
 }
-.attendance-create-form { display: grid; gap: 15px; }
-.attendance-form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.attendance-create-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; }
+.attendance-form-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.attendance-form-pair .field-label, .attendance-form-pair .field-input { min-width: 0; }
+.attendance-form-pair .field-input { width: 100%; max-width: 100%; }
 .attendance-form-note { margin: 0; padding: 10px 11px; border-left: 3px solid #b57d33; background: color-mix(in srgb, #bd8436 8%, var(--surface)); color: var(--muted); font-size: 13px; line-height: 1.5; }
 .attendance-form-actions { display: flex; justify-content: flex-end; gap: 8px; padding-top: 5px; }
 
@@ -940,7 +942,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
   .attendance-event-queue > strong { font-size: 14px; }
   .attendance-row-actions { grid-column: 1; justify-items: start; display: flex; flex-wrap: wrap; }
   .attendance-row-actions .button { min-height: 40px; }
-  .attendance-form-pair { grid-template-columns: 1fr; gap: 15px; }
+  .attendance-form-pair { grid-template-columns: minmax(0, 1fr); gap: 15px; }
 }
 
 .attendance-detail-toolbar { padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
