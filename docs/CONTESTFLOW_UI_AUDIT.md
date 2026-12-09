@@ -254,6 +254,45 @@ Ca hồi quy Tổng quan trả về 50% (1/2), vẫn hiện việc cần xử l�
 | 29 | Dùng màu chữ chính cho thông báo tải. | Kiểm tra quy tắc màu của component tải trên nền sáng và tối. |
 | 30 | Dùng màu chữ chính cho ký tự avatar. | Các avatar giám khảo đo được 15,91:1 ở chế độ sáng và 10,83:1 ở chế độ tối. Avatar bản ghi điểm danh dùng cùng cặp token. |
 
+## Nghiệm thu production sau deploy 5f1e136
+
+Ngày 09/12/2026, chạy lại 30 mục trên production bằng tài khoản ban tổ chức, dữ liệu đang có và viewport giả lập. **28 đạt, 2 không đạt.** Bảng dưới giữ nguyên số mục của bảng nghiệm thu local.
+
+| Mục | Kết quả production |
+| --- | --- |
+| 1 | Đạt. Modal tạo sự kiện tràn ngang 0 px ở 320, 360, 390 và 768 px. |
+| 2 | Đạt. Menu CSV nằm trong viewport ở 320, 390, 768 và 1440 px. |
+| 3 | Đạt. Hiện trọn liên kết Phiếu chấm rộng 117 px ở 768 px. |
+| 4 | Đạt. Tab qua Tên, Mô tả, Địa điểm và Bắt đầu ở 390 × 380 px. Thanh nút không che điểm giữa trường đang nhận focus. |
+| 5 | Đạt. Hai nút zoom đạt 7,71:1 trong giao diện tối. |
+| 6 | Đạt. Nhãn Nháp đạt 4,82:1. |
+| 7 | Đạt. Nút xóa trong trạng thái rỗng của Kết quả và Giám khảo đưa ô tìm kiếm về rỗng. |
+| 8 | Đạt. Nút đổi thứ tự đang bật đạt 13,36:1 ở giao diện tối. |
+| 9 | Đạt. Nút Gỡ đạt 17,74:1 ở giao diện sáng và 13,36:1 ở giao diện tối. |
+| 10 | Đạt. Dòng đếm trong bộ chọn giám khảo đạt 6,49:1 ở giao diện tối. |
+| 11 | Đạt. Dòng chưa có phiếu nháp đạt 4,77:1 ở giao diện sáng. |
+| 12 | Đạt. Dòng chưa có phiếu dự kiến đạt 5,28:1. |
+| 13 | Đạt. Dòng mô tả trạng thái rỗng ở Tổng quan đạt 4,74:1. |
+| 14 | **Không đạt.** Mở trực tiếp trang đặt lại mật khẩu thiếu token vẫn không có nút Yêu cầu liên kết mới. |
+| 15 | **Không đạt.** Liên kết Quay lại đăng nhập vẫn đạt 2,37:1 khi bật giao diện tối. |
+| 16 | Đạt. Hướng dẫn tài khoản giám khảo đạt 5,63:1. |
+| 17 | Đạt. Hai nhãn phụ thương hiệu đo được 5,05:1. |
+| 18 | Đạt. Nhãn Tên tiêu chí đạt 16,13:1 ở 320 và 1440 px trong giao diện tối. |
+| 19 | Đạt. Nhãn Điểm thấp nhất đạt 13,36:1 ở cả hai kích thước. |
+| 20 | Đạt. Nhãn Bắt buộc nhận xét đạt 13,36:1 ở cả hai kích thước. |
+| 21 | Đạt. Nhãn Lượt phân công đạt 4,86:1. |
+| 22 | Đạt. Danh sách và chi tiết báo Hết giờ điểm danh, trang công khai của cùng sự kiện báo ngừng tiếp nhận. |
+| 23 | Đạt. Số tổng hợp cuộc thi đạt 16,13:1 ở mobile tối. |
+| 24 | Đạt. Badge số kết quả đạt 10,83:1. |
+| 25 | Đạt. Số thí sinh trên thẻ đạt 13,36:1. |
+| 26 | Đạt. Khoảng ngày tổ chức đạt 6,49:1. |
+| 27 | Đạt. Mô tả đầu trang Kết quả trên mobile sáng đạt 4,86:1. |
+| 28 | Đạt. Nhãn phân mục trên mobile sáng đạt 4,86:1. |
+| 29 | Đạt. Tái hiện đúng thông báo Đang tải tiêu chí chấm… với mạng giả lập chậm. Giao diện tối dùng màu chữ chính. |
+| 30 | Đạt. Avatar chi tiết giám khảo và bản ghi điểm danh đo được 15,91:1 ở giao diện sáng. Avatar trong bộ chọn giám khảo đạt 10,83:1 ở giao diện tối. |
+
+Trang đặt lại mật khẩu trả `x-nextjs-cache: HIT` cùng ETag cho URL kiểm thử có và không có query. Bản commit đã có nút yêu cầu liên kết mới. Các tín hiệu này cho thấy cần kiểm tra cache của riêng route này trước khi nghiệm thu lại hai mục.
+
 ## Thứ tự xử lý và tiêu chí chốt
 
 1. **P1 trước:** phiếu chấm khi mở bàn phím, bảng Kết quả/Phiếu chấm/Thí sinh ở màn hẹp, dialog sự kiện/CSV, đăng nhập ở 768px.
