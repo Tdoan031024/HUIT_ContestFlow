@@ -357,7 +357,10 @@ function Judges({ id, round, refreshCompetition }: { id: string; round: Round; r
   const assignedJudgeIds = new Set((assignments ?? []).map((item) => item.user.id));
   const availableJudges = judges.filter((judge) => judge.isActive && !assignedJudgeIds.has(judge.id));
   const hasActiveJudges = judges.some((judge) => judge.isActive);
-  const filteredJudges = availableJudges.filter((judge) => `${judge.fullName} ${judge.username ?? ''} ${judge.email ?? ''}`.toLocaleLowerCase('vi').includes(judgeQuery.trim().toLocaleLowerCase('vi')));
+  const normalizedJudgeQuery = normalizeVietnameseSearch(judgeQuery.trim());
+  const filteredJudges = availableJudges.filter((judge) =>
+    normalizeVietnameseSearch(`${judge.fullName} ${judge.username ?? ''} ${judge.email ?? ''}`).includes(normalizedJudgeQuery),
+  );
   function toggleJudge(judgeId: string) {
     setSelectedJudgeIds((selected) => selected.includes(judgeId) ? selected.filter((id) => id !== judgeId) : [...selected, judgeId]);
   }

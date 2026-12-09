@@ -3184,6 +3184,14 @@ html[data-theme="dark"] .judge-entry-code { background: var(--blue-wash); color:
 .auth-form .auth-input-wrap input { width: 0; }
 
 @media (max-width: 680px) {
+  .judge-directory-tools:has(> .judge-directory-menu[open]) { align-items: flex-start; }
+  .judge-directory-menu { width: 44px; }
+  .judge-directory-menu-popover {
+    position: static;
+    width: 184px;
+    margin-block-start: 5px;
+    margin-inline-start: calc(44px - 184px);
+  }
   .judge-directory-menu-popover button { min-height: 44px; }
   .competition-workspace-heading .page-heading-title-row { flex-wrap: wrap; }
 }
