@@ -43,7 +43,7 @@ export function SectionCard({ title, subtitle, action, children }: { title: stri
   return <section className="surface-card"><div className="surface-heading"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action}</div>{children}</section>;
 }
 
-export function Dialog({ open, title, description, onClose, children, footer, className = '' }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; className?: string }) {
+export function Dialog({ open, title, description, onClose, children, footer, closeOnBackdrop = true, className = '' }: { open: boolean; title: string; description?: string; onClose: () => void; children: ReactNode; footer?: ReactNode; closeOnBackdrop?: boolean; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -62,7 +62,7 @@ export function Dialog({ open, title, description, onClose, children, footer, cl
     aria-describedby={description ? descriptionId : undefined}
     onCancel={(event) => { event.preventDefault(); onClose(); }}
     onClose={() => { if (open) onClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    onClick={(event) => { if (closeOnBackdrop && event.target === event.currentTarget) onClose(); }}
   >
     <div className="dialog-heading"><div><h2 id={titleId}>{title}</h2>{description && <p id={descriptionId}>{description}</p>}</div><button className="icon-button dialog-close" type="button" aria-label="Đóng hộp thoại" onClick={onClose}>×</button></div>
     <div className="dialog-content" onFocusCapture={footer ? (event) => {
