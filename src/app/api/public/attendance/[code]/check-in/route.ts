@@ -1,9 +1,10 @@
+import { checkRange } from '@/lib/attendance-range';
 import { attendanceFieldError, maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
 import { attendanceWindowState } from '@/lib/attendance-time';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import {
-  checkinRateLimitKey, consumeAttendanceRateLimit, getAttendanceToken, haversineMeters,
+  checkinRateLimitKey, consumeAttendanceRateLimit, getAttendanceToken,
   getClientAddress, hasAttendancePhoto, removeAttendanceTicketPhotos, sha256,
 } from '@/lib/attendance';
 
@@ -67,11 +68,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   if (ticket.event.locationRequired) {
     if (data.latitude == null || data.longitude == null || data.accuracy == null || !data.locationCapturedAt) return reject(400, 'LOCATION_REQUIRED', 'Cần cho phép truy cập vị trí để điểm danh.');
     const capturedAt = new Date(data.locationCapturedAt);
-    if (Math.abs(now.getTime() - capturedAt.getTime()) > 120_000) return reject(400, 'LOCATION_STALE', 'Vị trí đã cũ. Hãy xác định lại vị trí rồi thử lại.');
-    if (data.accuracy > 100) return reject(400, 'LOCATION_INACCURATE', 'Tín hiệu vị trí chưa đủ chính xác. Hãy thử lại ở khu vực thông thoáng.');
-    const distance = haversineMeters(Number(ticket.event.latitude), Number(ticket.event.longitude), data.latitude, data.longitude);
-    if (distance + data.accuracy > ticket.event.geofenceRadiusMeters) return reject(403, 'LOCATION_OUT_OF_RANGE', 'Bạn đang ngoài phạm vi điểm danh hợp lệ.');
     location = { latitude: data.latitude, longitude: data.longitude, accuracy: data.accuracy, capturedAt };
+    const result = checkRange(ticket.event, location, now.getTime());
+    if (result.code !== 'OK') return reject(result.code === 'LOCATION_OUT_OF_RANGE' ? 403 : 400, result.code, result.message);
   }
   if (ticket.event.photoRequired && !data.photoKey) return reject(400, 'PHOTO_REQUIRED', 'Cần chụp ảnh trực tiếp trước khi gửi điểm danh.');
   if (data.photoKey && !data.photoKey.startsWith(`${ticket.eventId}/${ticket.id}/`)) return reject(400, 'PHOTO_INVALID', 'Ảnh không thuộc lượt điểm danh này.');
