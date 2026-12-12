@@ -1,0 +1,36 @@
+dialog.access-sheet {
+  position: fixed; inset: 0; margin: auto; padding: 0; width: min(420px, 94vw);
+  max-height: 90vh; max-height: 90dvh; overflow: auto; overscroll-behavior: contain;
+  color: var(--ink); background: var(--surface); border: 0; border-radius: 24px;
+  box-shadow: 0 24px 75px #09193738; text-align: center;
+}
+.access-sheet::backdrop { background: #0c193e85; backdrop-filter: blur(4px); }
+.access-art {
+  height: 124px; display: grid; place-items: center; overflow: hidden;
+  background: repeating-radial-gradient(circle, transparent 0 49px, #7686e528 50px 51px, transparent 52px 70px),
+    linear-gradient(120deg,#ddf6ff,#ebecff 62%,#f3eaff);
+}
+.access-art span {
+  display: grid; place-items: center; width: 66px; height: 66px; border-radius: 22px;
+  color: white; background: linear-gradient(145deg,#647eff,#3942dd); box-shadow: 0 8px 18px #3741bb40, 0 0 0 6px #ffffffab;
+}
+.access-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center;
+  width: 44px; height: 44px; background: #ffffffc9; color: #34415e; border: none; border-radius: 50%; }
+.access-body { padding: 22px 24px 12px; }
+.access-body h2 { margin: 0; font-size: 22px; font-weight: 700; line-height: 1.35; }
+.access-body p { margin: 10px 0 20px; font-size: 15px; line-height: 1.6; color: var(--subtle); }
+.access-body .button { width: 100%; min-height: 50px; border-radius: 13px; font-size: 16px; white-space: normal; }
+.access-body .access-hint { margin: 10px 0 16px; font-size: 13px; }
+.access-body .access-error { padding: 10px; border-radius: 10px; background: #fff4eb; color: #933b12; font-size: 14px; }
+.access-body details { border-top: 1px solid var(--line); text-align: left; font-size: 14px; }
+.access-body summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 16px 0; font-weight: 600; }
+.access-body summary::-webkit-details-marker { display: none; }
+.access-body details[open] svg { transform: rotate(180deg); }
+.access-body ol { padding-left: 22px; list-style: decimal; line-height: 1.55; color: var(--subtle); }
+.access-body li { padding: 0 0 10px 4px; }
+.access-body li::marker { font-weight: 700; color: var(--blue); }
+@media (max-width: 540px) {
+  dialog.access-sheet { width: 100%; margin: auto 0 0; max-width: 100%; border-radius: 24px 24px 0 0; }
+  .access-body { padding: 20px 20px calc(10px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 600px) { .access-art { height: 90px; } }
