@@ -1,3 +1,4 @@
+import { selectColumns, type ColumnChoice } from './report-columns';
 import { haversineMeters } from './attendance-range';
 
 type Cell = string | number | null;
@@ -45,8 +46,9 @@ export function combinedSheet(report: Report) {
   };
 }
 
-export function reportCsv(report: Report) {
-  const sheet = combinedSheet(report);
+export function reportCsv(report: Report, choices?: ColumnChoice[]) {
+  const combined = combinedSheet(report);
+  const sheet = choices ? selectColumns(combined, choices) : combined;
   const quote = (cell: Cell) => {
     const text = String(cell ?? '');
     const safe = typeof cell === 'string' && /^\s*[=+@-]/.test(text) ? "'" + text : text;
