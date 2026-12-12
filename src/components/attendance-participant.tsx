@@ -1,7 +1,7 @@
 'use client';
 
 import { attendanceWindowState } from '@/lib/attendance-time';
-import { maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
+import { attendanceFieldError, maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
 import { userErrorMessage } from '@/lib/user-error';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
@@ -41,10 +41,14 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
   const [locationBusy, setLocationBusy] = useState(false);
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [locationError, setLocationError] = useState('');
+  const [facing, setFacing] = useState<'user' | 'environment'>('environment');
+  const cameraRequest = useRef(0);
   const [cameraBusy, setCameraBusy] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [customAnswers, setCustomAnswers] = useState<Record<string, string>>({});
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const idempotencyRef = useRef<string | null>(null);
   const pollDelayRef = useRef(5000);
@@ -73,11 +77,13 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
   useEffect(() => () => { stream?.getTracks().forEach((track) => track.stop()); if (photoPreview) URL.revokeObjectURL(photoPreview); }, [stream, photoPreview]);
 
   useEffect(() => {
-    if (!accepting && stream) {
+    if ((!accepting || status !== 'ACTIVE') && stream) {
       stream.getTracks().forEach((track) => track.stop());
       setStream(null);
     }
-  }, [accepting, stream]);
+  }, [accepting, status, stream]);
+
+  useEffect(() => () => { cameraRequest.current++; }, []);
 
   const refreshQueue = useCallback(async (signal: AbortSignal) => {
     const response = await fetch(`/api/public/attendance/${event.code}/queue`, { cache: 'no-store', signal });
@@ -136,28 +142,61 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
     finally { setBusy(false); }
   }
 
+  const requestedLocation = useRef(false);
+  useEffect(() => {
+    if (!accepting || status !== 'ACTIVE' || !event.locationRequired || requestedLocation.current) return;
+    requestedLocation.current = true;
+    locate();
+  }, [accepting, status, event.locationRequired]);
+
   function locate() {
-    setLocationBusy(true); setError('');
-    if (!navigator.geolocation) { setLocationBusy(false); setError('Trình duyệt này không hỗ trợ xác định vị trí.'); return; }
+    setLocationBusy(true); setLocation(null); setLocationError(''); setError('');
+    if (!navigator.geolocation) { setLocationBusy(false); setLocationError('Trình duyệt này không hỗ trợ xác định vị trí.'); return; }
     navigator.geolocation.getCurrentPosition((positionValue) => {
       setLocation({ latitude: positionValue.coords.latitude, longitude: positionValue.coords.longitude, accuracy: positionValue.coords.accuracy, capturedAt: new Date(positionValue.timestamp).toISOString() });
       setLocationBusy(false);
     }, (reason) => {
       setLocationBusy(false);
-      setError(reason.code === reason.PERMISSION_DENIED ? 'Bạn đã từ chối quyền vị trí. Hãy bật quyền trong cài đặt trình duyệt rồi thử lại.' : reason.code === reason.TIMEOUT ? 'Không xác định được vị trí kịp thời. Hãy thử lại ở khu vực thông thoáng.' : 'Chưa xác định được vị trí. Hãy kiểm tra GPS và thử lại.');
+      setLocationError(reason.code === reason.PERMISSION_DENIED ? 'Chưa có quyền vị trí. Mở cài đặt trang web, chọn Vị trí → Cho phép, rồi thử lại. Trên iPhone, hãy kiểm tra cả Dịch vụ định vị trong Cài đặt → Quyền riêng tư & Bảo mật.' : reason.code === reason.TIMEOUT ? 'Không xác định được vị trí kịp thời. Hãy thử lại ở khu vực thông thoáng.' : 'Chưa xác định được vị trí. Hãy kiểm tra GPS và thử lại.');
     }, { enableHighAccuracy: true, timeout: 15_000, maximumAge: 0 });
   }
 
-  async function startCamera() {
+  async function startCamera(switchSide = false) {
+    if (cameraBusy) return;
     setCameraError('');
+    setError('');
     if (!navigator.mediaDevices?.getUserMedia) { setCameraError('Thiết bị hoặc trình duyệt không hỗ trợ camera.'); return; }
+    const request = ++cameraRequest.current;
+    const next = switchSide ? (facing === 'user' ? 'environment' : 'user') : facing;
     setCameraBusy(true);
+    // iOS needs the active camera released before requesting the other lens.
+    stream?.getTracks().forEach(track => track.stop());
+    setStream(null);
+    const open = (facingMode: ConstrainDOMString) => navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false,
+    });
     try {
-      const cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
-      setStream(cameraStream);
+      let live: MediaStream;
+      let requested = next;
+      try {
+        live = await open(switchSide ? { exact: next } : { ideal: next });
+      } catch (reason) {
+        if (!switchSide || !(reason instanceof Error) || !['OverconstrainedError', 'NotFoundError'].includes(reason.name)) throw reason;
+        if (request !== cameraRequest.current) return;
+        requested = facing;
+        live = await open({ ideal: facing });
+        setCameraError('Không tìm thấy camera còn lại. Bạn có thể tiếp tục với camera hiện tại.');
+      }
+      if (request !== cameraRequest.current) { live.getTracks().forEach(track => track.stop()); return; }
+      const actual = live.getVideoTracks()[0]?.getSettings().facingMode;
+      setFacing(actual === 'environment' || actual === 'user' ? actual : requested);
+      setStream(live);
+      setPhoto(null);
+      setPhotoPreview('');
     } catch (reason) {
-      const errorName = reason instanceof Error ? reason.name : '';
-      setCameraError(errorName === 'NotAllowedError' ? 'Bạn chưa cấp quyền camera. Hãy cho phép camera trong trình duyệt rồi thử lại.' : errorName === 'NotFoundError' ? 'Không tìm thấy camera trên thiết bị này.' : 'Không thể mở camera. Hãy thử lại hoặc đổi trình duyệt.');
+      setCameraError(reason instanceof Error && reason.name === 'NotAllowedError'
+        ? 'Mở cài đặt trang web, chọn Camera → Cho phép, rồi thử lại.'
+        : 'Không mở được camera. Hãy đóng ứng dụng khác đang dùng camera rồi thử lại.');
     } finally { setCameraBusy(false); }
   }
 
@@ -178,14 +217,24 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
     }, 'image/jpeg', 0.78);
   }
 
-  function retakePhoto() {
-    if (photoPreview) URL.revokeObjectURL(photoPreview);
-    setPhoto(null); setPhotoPreview(''); setCameraError(''); void startCamera();
+  function validateField(input: HTMLInputElement) {
+    const message = attendanceFieldError(input.name, input.value, input.type, input.required);
+    setFieldErrors(previous => ({ ...previous, [input.name]: message }));
+    return !message;
   }
+
+  function fieldFeedback(name: string) {
+    return fieldErrors[name] && <small role="alert" className="attendance-camera-error">{fieldErrors[name]}</small>;
+  }
+
+  const switchButton = <button className="button secondary-button" type="button" disabled={cameraBusy}
+    onClick={() => void startCamera(true)}>Đổi sang camera {facing === 'user' ? 'sau' : 'trước'}</button>;
 
   async function submitCheckIn(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault();
     if (busy || attendanceWindowState(event) !== 'open') return;
+    const invalid = Array.from(formEvent.currentTarget.querySelectorAll('input')).filter(input => !validateField(input));
+    if (invalid.length) { invalid[0].focus(); return; }
     const form = new FormData(formEvent.currentTarget);
     if (!String(form.get('studentId') ?? '').trim() && !String(form.get('email') ?? '').trim()) {
       setIdentityError(true);
@@ -193,8 +242,8 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
       return;
     }
     if (offline) { setError('Bạn đang ngoại tuyến. Hãy kết nối mạng rồi gửi lại.'); return; }
-    if (event.locationRequired && !location) { setError('Hãy xác minh vị trí trước khi tiếp tục.'); return; }
-    if (event.photoRequired && !photo && !photoPreview) { setError('Hãy chụp ảnh trực tiếp bằng camera trước khi tiếp tục.'); return; }
+    if (event.locationRequired && !location) { locate(); document.getElementById('attendance-location')?.scrollIntoView({ block: 'center' }); return; }
+    if (event.photoRequired && !photo && !photoPreview) { if (!stream) void startCamera(); document.getElementById('attendance-photo')?.scrollIntoView({ block: 'center' }); return; }
     setBusy(true); setError('');
     try {
       let photoKey: string | null = null;
@@ -208,7 +257,8 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
         idempotencyKey: idempotencyRef.current,
         fullName: String(form.get('fullName') ?? ''), studentId: String(form.get('studentId') ?? ''),
         email: String(form.get('email') ?? ''), organization: String(form.get('organization') ?? ''),
-        customAnswers, photoKey,
+        customAnswers: Object.fromEntries(event.customFields.map(({ key }) => [key, String(form.get(key) ?? '').trim()])),
+        photoKey,
         ...(location ? { latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy, locationCapturedAt: location.capturedAt } : {}),
       };
       const response = await fetch(`/api/public/attendance/${event.code}/check-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -244,21 +294,29 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
         : <div className="attendance-public-alert" role="status">Đang kiểm tra lượt điểm danh…</div>)}
 
       {status === 'CHECKED_IN' ? <div className="attendance-success-state" role="status"><span className="attendance-success-icon"><Icon name="check" size={28} /></span><h2>Điểm danh thành công</h2><p>Thông tin của bạn đã được ghi nhận vào {checkedInAt ? dateTime(checkedInAt) : 'sự kiện này'}.</p><strong>Hãy lưu màn hình xác nhận này nếu ban tổ chức yêu cầu đối chiếu.</strong></div>
-        : showForm ? <form className="attendance-participant-form" onSubmit={submitCheckIn}>
+        : showForm ? <form className="attendance-participant-form" noValidate onSubmit={submitCheckIn}
+          onBlur={e => { if (e.target instanceof HTMLInputElement) validateField(e.target); }}
+          onInput={e => { if (e.target instanceof HTMLInputElement && fieldErrors[e.target.name]) validateField(e.target); }}>
+          {event.locationRequired && !location && <div className="attendance-public-alert" role="status">
+            <p>Để kiểm tra khoảng cách đến sự kiện, hãy chọn “Cho phép” khi trình duyệt hỏi vị trí.</p>
+            <button type="button" className="button secondary-button" disabled={locationBusy}
+              onClick={locate}>{locationBusy ? 'Đang xác định…' : locationError ? 'Thử lại vị trí' : 'Cho phép vị trí'}</button>
+            {locationError && <p className="attendance-camera-error">{locationError}</p>}
+          </div>}
           <div className="attendance-queue-ready"><span>Đến lượt của bạn</span><strong>Còn {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}</strong><small>Hoàn tất trong thời gian này để giữ lượt.</small></div>
           <div className="attendance-step-heading"><span>01</span><div><h2>Thông tin của bạn</h2><p>Nhập ít nhất một trong hai: mã sinh viên hoặc email.</p></div></div>
-          <label className="field-label">Họ và tên<input className="field-input" name="fullName" minLength={2} maxLength={180} autoComplete="name" required /></label>
-          <div className="attendance-form-pair" onChange={() => setIdentityError(false)}><label className="field-label">Mã sinh viên<input className="field-input" name="studentId" aria-invalid={identityError} aria-describedby={identityError ? 'attendance-identity-error' : undefined} maxLength={80} autoComplete="off" /></label><label className="field-label">Email<input className="field-input" name="email" aria-invalid={identityError} aria-describedby={identityError ? 'attendance-identity-error' : undefined} type="email" maxLength={255} autoComplete="email" /></label></div>
+          <label className="field-label">Họ và tên<input className="field-input" name="fullName" aria-invalid={Boolean(fieldErrors.fullName)} minLength={2} maxLength={180} autoComplete="name" required />{fieldFeedback('fullName')}</label>
+          <div className="attendance-form-pair" onChange={() => setIdentityError(false)}><label className="field-label">Mã sinh viên<input className="field-input" name="studentId" aria-invalid={identityError || Boolean(fieldErrors.studentId)} aria-describedby={identityError ? 'attendance-identity-error' : undefined} maxLength={80} autoComplete="off" />{fieldFeedback('studentId')}</label><label className="field-label">Email<input className="field-input" name="email" aria-invalid={identityError || Boolean(fieldErrors.email)} aria-describedby={identityError ? 'attendance-identity-error' : undefined} type="email" maxLength={255} autoComplete="email" />{fieldFeedback('email')}</label></div>
           {identityError && <p id="attendance-identity-error" className="field-help radius-error" role="alert">Cần nhập mã sinh viên hoặc email.</p>}
-          <label className="field-label">Lớp / đơn vị<input className="field-input" name="organization" maxLength={180} autoComplete="organization" /></label>
-          {event.customFields.map((field) => <label className="field-label" key={field.key}>{field.label}<input className="field-input" name={field.key} type={field.type} required={field.required} maxLength={maxAttendanceCustomAnswerLength} onChange={(change) => setCustomAnswers((values) => ({ ...values, [field.key]: change.target.value }))} /></label>)}
+          <label className="field-label">Lớp / đơn vị<input className="field-input" name="organization" maxLength={180} autoComplete="organization" />{fieldFeedback('organization')}</label>
+          {event.customFields.map((field) => <label className="field-label" key={field.key}>{field.label}<input className="field-input" name={field.key} type={field.type} required={field.required} maxLength={maxAttendanceCustomAnswerLength} aria-invalid={Boolean(fieldErrors[field.key])} />{fieldFeedback(field.key)}</label>)}
 
-          {event.locationRequired && <div className="attendance-participant-step"><div className="attendance-step-heading"><span>02</span><div><h2>Xác minh vị trí</h2><p>Vị trí chỉ được dùng để kiểm tra khoảng cách với địa điểm sự kiện.</p></div></div><button className="button secondary-button" type="button" onClick={locate} disabled={locationBusy}>{locationBusy ? 'Đang xác định…' : location ? 'Cập nhật vị trí' : 'Cho phép và xác định vị trí'}</button>{location && <small className={location.accuracy <= 100 ? 'attendance-location-good' : 'attendance-location-poor'}>Độ chính xác khoảng {Math.round(location.accuracy)} m · vừa cập nhật</small>}</div>}
+          {event.locationRequired && <div id="attendance-location" className="attendance-participant-step"><div className="attendance-step-heading"><span>02</span><div><h2>Xác minh vị trí</h2><p>Vị trí chỉ được dùng để kiểm tra khoảng cách với địa điểm sự kiện.</p></div></div><button className="button secondary-button" type="button" onClick={locate} disabled={locationBusy}>{locationBusy ? 'Đang xác định…' : location ? 'Cập nhật vị trí' : 'Cho phép và xác định vị trí'}</button>{locationError && <small role="alert" className="attendance-camera-error">{locationError}</small>}{location && <small className={location.accuracy <= 100 ? 'attendance-location-good' : 'attendance-location-poor'}>Độ chính xác khoảng {Math.round(location.accuracy)} m · vừa cập nhật</small>}</div>}
 
-          {event.photoRequired && <div className="attendance-participant-step"><div className="attendance-step-heading"><span>{event.locationRequired ? '03' : '02'}</span><div><h2>Ảnh chụp trực tiếp</h2><p>Ảnh được tối ưu trên thiết bị trước khi gửi. Không dùng ảnh từ thư viện.</p></div></div>{photoPreview ? <div className="attendance-camera-preview"><img src={photoPreview} alt="Ảnh bạn vừa chụp" /><button className="button secondary-button" type="button" onClick={retakePhoto}>Chụp lại</button></div> : stream ? <div className="attendance-camera-view"><video ref={videoRef} playsInline muted aria-label="Khung hình camera trực tiếp" /><button className="button primary-button" type="button" onClick={capturePhoto}>Chụp ảnh</button></div> : <button className="button secondary-button" type="button" onClick={() => void startCamera()} disabled={cameraBusy}>{cameraBusy ? 'Đang mở camera…' : 'Mở camera'}</button>}{cameraError && <small className="attendance-camera-error">{cameraError}</small>}</div>}
+          {event.photoRequired && <div id="attendance-photo" className="attendance-participant-step"><div className="attendance-step-heading"><span>{event.locationRequired ? '03' : '02'}</span><div><h2>Ảnh chụp trực tiếp</h2><p>Chọn “Cho phép” khi trình duyệt hỏi quyền camera. Không dùng ảnh từ thư viện.</p></div></div>{photoPreview ? <div className="attendance-camera-preview"><img src={photoPreview} alt="Ảnh bạn vừa chụp" /><button className="button secondary-button" type="button" disabled={cameraBusy} onClick={() => void startCamera()}>Chụp lại</button>{switchButton}</div> : stream ? <div className="attendance-camera-view"><video ref={videoRef} playsInline muted aria-label="Khung hình camera trực tiếp" /><button className="button primary-button" type="button" onClick={capturePhoto}>Chụp ảnh</button>{switchButton}</div> : <button className="button secondary-button" type="button" onClick={() => void startCamera()} disabled={cameraBusy}>{cameraBusy ? 'Đang mở camera…' : 'Mở camera'}</button>}{cameraError && <small className="attendance-camera-error">{cameraError}</small>}</div>}
 
           {(event.locationRequired && location || event.photoRequired && photoPreview) && <p className="attendance-privacy-note">Vị trí GPS có thể bị giả mạo; hệ thống dùng nó như một tín hiệu kiểm tra tại chỗ, không phải xác minh tuyệt đối. Ảnh và vị trí chỉ hiển thị cho ban tổ chức.</p>}
-          <button className="button primary-button attendance-submit" type="submit" disabled={busy || offline}>{busy ? 'Đang gửi điểm danh…' : 'Xác nhận điểm danh'}</button>
+          <button className="button primary-button attendance-submit" type="submit" disabled={busy || offline || cameraBusy || locationBusy}>{busy ? 'Đang gửi điểm danh…' : 'Xác nhận điểm danh'}</button>
         </form>
         : accepting && status === 'WAITING' ? <div className="attendance-wait-state"><div className="attendance-queue-number">{position ?? '—'}</div><h2>Đang chờ đến lượt</h2><p>Vị trí của bạn trong hàng đợi. Trang sẽ tự cập nhật và giữ lượt nếu bạn tải lại.</p><div className="attendance-queue-progress"><span /></div><small>Không cần tải lại trang. Thời gian chờ chưa thể ước tính chính xác.</small></div>
         : <div className="attendance-intro-state">

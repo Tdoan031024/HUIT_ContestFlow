@@ -1,4 +1,4 @@
-import { maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
+import { attendanceFieldError, maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
 import { attendanceWindowState } from '@/lib/attendance-time';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -13,7 +13,7 @@ const submissionSchema = z.object({
   idempotencyKey: z.string().uuid(),
   fullName: z.string().trim().min(2).max(180),
   studentId: z.string().trim().max(80).optional().default(''),
-  email: z.string().trim().email().max(255).optional().or(z.literal('')).default(''),
+  email: z.string().trim().max(255).optional().or(z.literal('')).default(''),
   organization: z.string().trim().max(180).optional().default(''),
   customAnswers: z.record(z.string(), z.string().max(maxAttendanceCustomAnswerLength)).default({}),
   latitude: z.number().min(-90).max(90).nullable().optional(),
@@ -51,12 +51,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   const parsed = submissionSchema.safeParse(raw);
   if (!parsed.success) return Response.json({ error: parsed.error.issues[0]?.message ?? 'Vui lòng kiểm tra lại thông tin.' }, { status: 400 });
   const data = parsed.data;
+  for (const name of ['fullName', 'studentId', 'email'] as const) {
+    const message = attendanceFieldError(name, data[name], name, name === 'fullName');
+    if (message) return reject(400, 'INVALID_FIELD', message);
+  }
   if (!data.studentId && !data.email) return reject(400, 'IDENTITY_REQUIRED', 'Cần nhập mã sinh viên hoặc email để tránh điểm danh trùng.');
   const fields = Array.isArray(ticket.event.customFields) ? ticket.event.customFields as Array<{ key?: string; label?: string; required?: boolean; type?: string }> : [];
   for (const field of fields) {
     const value = data.customAnswers[field.key ?? '']?.trim() ?? '';
     if (field.required && !value) return reject(400, 'CUSTOM_FIELD_REQUIRED', `Vui lòng nhập ${field.label ?? 'đầy đủ thông tin'}.`);
-    if (field.type === 'email' && value && !z.string().email().safeParse(value).success) return reject(400, 'CUSTOM_FIELD_INVALID', `${field.label ?? 'Email'} không hợp lệ.`);
+    const message = attendanceFieldError('', value, field.type ?? 'text', false);
+    if (message) return reject(400, 'CUSTOM_FIELD_INVALID', [field.label, message].join(' '));
   }
   let location: { latitude: number; longitude: number; accuracy: number; capturedAt: Date } | null = null;
   if (ticket.event.locationRequired) {
