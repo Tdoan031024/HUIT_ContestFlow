@@ -1,10 +1,8 @@
+import { AttendanceHeader } from '@/components/attendance-header';
 export default function CheckInNotFound() {
   return (
     <div className="attendance-public-shell">
-      <header className="attendance-public-header">
-        <strong className="attendance-public-brand">HUIT ContestFlow</strong>
-        <span>Điểm danh</span>
-      </header>
+      <AttendanceHeader />
       <main className="attendance-public-main">
         <h1>Không tìm thấy sự kiện</h1>
         <p>Hãy kiểm tra lại đường dẫn hoặc quét lại mã QR do Ban tổ chức cung cấp.</p>

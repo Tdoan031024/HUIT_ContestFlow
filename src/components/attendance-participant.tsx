@@ -1,5 +1,6 @@
 'use client';
 
+import { AttendanceHeader } from '@/components/attendance-header';
 import { locationLifetimeMs } from '@/lib/attendance-range';
 import { attendanceWindowState } from '@/lib/attendance-time';
 import { attendanceFieldError, maxAttendanceCustomAnswerLength } from '@/lib/attendance-form';
@@ -391,7 +392,7 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
       error={access === 'location' ? locationError : cameraError}
       onAllow={access === 'location' ? locate : () => void startCamera()}
       onClose={closeAccess} />}
-    <header className="attendance-public-header"><span className="attendance-public-brand"><span aria-hidden="true">CF</span> ContestFlow</span><span>Điểm danh sự kiện</span></header>
+    <AttendanceHeader />
     <section className="attendance-public-main">
       <div className="attendance-ticket">
       <div className="attendance-public-kicker"><span className={accepting ? 'is-live' : ''} />{status === 'CHECKED_IN' ? 'ĐÃ ĐIỂM DANH' : showForm ? 'ĐÃ ĐẾN LƯỢT' : accepting && status === 'WAITING' ? 'ĐANG XẾP HÀNG' : accepting ? 'ĐANG MỞ ĐIỂM DANH' : 'CHƯA NHẬN ĐIỂM DANH'}</div>
