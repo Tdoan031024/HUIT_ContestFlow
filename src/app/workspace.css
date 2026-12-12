@@ -1119,7 +1119,7 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
 .attendance-public-kicker { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: .08em; }
 .attendance-public-kicker > span { width: 7px; height: 7px; border-radius: 50%; background: #82939d; }
 .attendance-public-kicker > span.is-live { background: #178153; box-shadow: 0 0 0 3px #e4f5ec; }
-.attendance-public-main > h1 { max-width: 22ch; margin: 11px 0 0; color: var(--ink); font-size: clamp(25px, 4vw, 38px); font-weight: 680; line-height: 1.17; letter-spacing: -.05em; }
+.attendance-ticket > h1 { max-width: 22ch; margin: 11px 0 0; color: var(--ink); font-size: clamp(25px, 4vw, 38px); font-weight: 680; line-height: 1.17; letter-spacing: -.05em; }
 .attendance-public-description { max-width: 60ch; margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .attendance-public-meta { display: grid; gap: 8px; margin: 20px 0 24px; padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .attendance-public-meta span { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
@@ -1163,13 +1163,55 @@ input[type="checkbox"], input[type="radio"] { width: 20px; height: 20px; flex: n
 .attendance-success-icon { display: grid; width: 58px; height: 58px; place-items: center; border-radius: 50%; background: #e6f6ed; color: #16744a; }
 .attendance-success-state > strong { max-width: 44ch; color: var(--muted); font-size: 13px; font-weight: 500; }
 .attendance-public-footer { margin-top: 30px; color: var(--subtle); font-size: 13px; text-align: center; }
+.attendance-ticket { display: contents; }
 @media (max-width: 680px) {
-  .attendance-public-header { min-height: 54px; padding-inline: 16px; }
-  .attendance-public-main { width: 100%; margin: 0 auto auto; padding: 23px 17px calc(24px + env(safe-area-inset-bottom)); border: 0; border-radius: 0; }
-  .attendance-public-main > h1 { font-size: 26px; }
-  .attendance-public-meta { margin: 17px 0 20px; }
-  .attendance-steps-preview { display: grid; gap: 10px; }
+  .attendance-public-shell { background: var(--surface); }
+  .attendance-public-header { min-height: 60px; padding-inline: 16px; font-size: 12px; }
+  .attendance-public-brand { font-size: 15px; }
+  .attendance-public-brand > span { background: #454bd9; width: 32px; height: 32px; font-size: 11px; }
+  .attendance-public-main { width: 100%; margin: 0 auto auto; padding: 4px 16px calc(24px + env(safe-area-inset-bottom)); border: 0; overflow-wrap: anywhere; }
+  .attendance-ticket {
+    display: block; padding: 18px; margin-bottom: 22px; border-radius: 20px;
+    background: repeating-radial-gradient(circle at 108% -8%, transparent 0 10px, #ffffff17 11px, transparent 12px 15px, transparent 16px) top right / 155px 145px no-repeat,
+      linear-gradient(125deg, #18265e, #4445ca);
+    box-shadow: 0 8px 20px #27348824;
+  }
+  .attendance-public-kicker { color: white; font-size: 10px; letter-spacing: .07em; padding: 6px 10px; background: #191e594d; border-radius: 20px; }
+  .attendance-public-kicker > span.is-live { background: #65f1b4; box-shadow: 0 0 0 3px #65f1b420; }
+  .attendance-ticket > h1 { color: white; font-size: clamp(22px,6vw,28px); text-wrap: balance; line-height: 1.28; }
+  .attendance-ticket .attendance-public-description { color: #edf1ff; }
+  .attendance-public-meta { margin: 16px 0 0; padding: 14px 0 0; border: 0; border-top: 1px dashed #ffffff55; }
+  .attendance-public-meta span { color: #f4f6ff; align-items: flex-start; gap: 10px; line-height: 1.55; }
+  .attendance-public-meta svg { color: #c7d7ff; margin-top: 2px; }
+  .attendance-steps-preview { display: grid; grid-template-columns: repeat(3,1fr); gap: 0; background: none; padding: 10px 0; border: none; }
+  .attendance-steps-preview > span { position: relative; flex-direction: column; gap: 9px; }
+  .attendance-steps-preview > span:not(:last-child)::after { content: ""; position: absolute; left: calc(50% + 23px); top: 17px; width: calc(100% - 46px); border-top: 2px dotted var(--line); }
+  .attendance-steps-preview i { width: 36px; height: 36px; font-size: 14px; }
+  .attendance-steps-preview span:first-child i { background: #454bd9; color: white; }
   .attendance-steps-preview b { display: none; }
+  .attendance-intro-state > p { text-align: center; text-wrap: balance; }
+  .attendance-public-main .button { min-height: 48px; border-radius: 13px; font-size: 15px; width: 100%; }
+  .attendance-public-main .primary-button:enabled { background: #454bd9; color: white; box-shadow: 0 5px 12px #4445ca24; }
+  .attendance-public-main .attendance-submit { min-height: 54px; font-size: 16px; }
+  .attendance-participant-form, .attendance-participant-form .attendance-form-pair { gap: 14px; grid-template-columns: minmax(0,1fr); }
+  .attendance-participant-form .field-label { font-size: 14px; }
+  .attendance-participant-form .field-input { font-size: 16px; min-height: 48px; border-radius: 12px; scroll-margin-top: 100px; }
+  .attendance-participant-form .field-input::placeholder { font-size: 14px; font-weight: 400; }
+  .attendance-queue-ready { border-radius: 14px; align-items: center; font-variant-numeric: tabular-nums; }
+  .attendance-step-heading { margin: 4px 0; }
+  .attendance-step-heading h2 { font-size: 17px; }
+  .attendance-step-heading > span { width: 32px; height: 32px; font-size: 12px; border-radius: 11px; }
+  .attendance-participant-step { grid-template-columns: minmax(0,1fr); gap: 12px; scroll-margin-top: 100px; }
+  .attendance-location-good, .attendance-location-poor { width: 100%; padding: 12px; border-radius: 12px; background: #edfaf2; color: #146140; }
+  .attendance-location-poor { background: #fff0ed; color: #9e3026; }
+  .attendance-camera-preview, .attendance-camera-view { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .attendance-camera-preview img, .attendance-camera-view video { grid-column: 1 / -1; border-radius: 16px; }
+  .attendance-participant-step .button { padding-inline: 6px; font-size: 14px; }
+  .attendance-privacy-note { border: none; background: var(--canvas); border-radius: 12px; }
+  .attendance-public-footer { font-size: 12px; }
+}
+@media (max-width: 680px) and (min-height: 650px) {
+  .attendance-queue-ready { position: sticky; top: 6px; z-index: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
   .attendance-event-row, .attendance-progress-track span, .attendance-event-details summary { transition: none; }
