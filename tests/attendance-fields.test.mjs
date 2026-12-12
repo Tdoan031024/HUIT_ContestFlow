@@ -20,3 +20,22 @@ test('Thông tin cá nhân và số điện thoại', () => {
   assert.ok(error('extra_1', '123abc', 'tel', false));
   assert.ok(error('extra_1', '  ', 'text', true));
 });
+
+test('Trình tạo trường giữ đúng mã, loại và lựa chọn bắt buộc sau khi xóa một dòng', async () => {
+  const { readAttendanceFields } = await import('../src/lib/attendance-form.ts');
+  const form = new FormData();
+  assert.deepEqual(readAttendanceFields(form), []);
+  form.append('extraKey', 'extra_2');
+  form.set('label_extra_2', '  Lớp | nhóm  ');
+  form.set('type_extra_2', 'text');
+  form.append('extraKey', 'extra_1');
+  form.set('label_extra_1', 'Số điện thoại');
+  form.set('type_extra_1', 'tel');
+  form.set('required_extra_1', 'on');
+  assert.deepEqual(readAttendanceFields(form), [
+    { key: 'extra_2', label: 'Lớp | nhóm', type: 'text', required: false },
+    { key: 'extra_1', label: 'Số điện thoại', type: 'tel', required: true },
+  ]);
+  form.set('label_extra_1', '  ');
+  assert.throws(() => readAttendanceFields(form), /tên trường/);
+});

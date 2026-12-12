@@ -6,7 +6,8 @@ import { attendanceScheduleNotice, attendanceTimeToIso, attendanceWindowState, d
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import { useSearchParams } from 'next/navigation';
-import { maxAttendanceCustomFields, parseAttendanceCustomFields } from '@/lib/attendance-form';
+import { AttendanceFields } from './attendance-fields';
+import { readAttendanceFields } from '@/lib/attendance-form';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '@/components/icons';
@@ -121,7 +122,7 @@ export function AttendanceWorkspace() {
     const longitude = String(formData.get('longitude') ?? '').trim();
     let customFields;
     try {
-      customFields = parseAttendanceCustomFields(String(formData.get('customFieldLabels') ?? ''));
+      customFields = readAttendanceFields(formData);
     } catch (reason) {
       setFormError(userErrorMessage(reason, 'Trường bổ sung không hợp lệ.'));
       return;
@@ -228,7 +229,7 @@ export function AttendanceWorkspace() {
         <AttendanceLocationPicker active={showCreate} />
         <label className="field-label">Số người dự kiến *<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue="120" required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt xử lý song song *<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue="30" required /></label><label className="field-label">Giới hạn hàng đợi *<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue="5000" required /></label></div>
-        <label className="field-label">Trường thông tin bổ sung <span className="field-help">Tối đa {maxAttendanceCustomFields} trường. Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} maxLength={1200} placeholder={'Lớp | text | required\nEmail liên hệ | email | optional'} /></label>
+        <AttendanceFields />
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked /> Ảnh chụp trực tiếp</label></div>
         {formError && <Notice tone="error">{formError}</Notice>}
       </form>}

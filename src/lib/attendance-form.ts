@@ -34,3 +34,16 @@ export function attendanceFieldError(name: string, value: string, type: string, 
   }
   return '';
 }
+
+export function readAttendanceFields(form: FormData) {
+  const keys = form.getAll('extraKey');
+  if (keys.length > maxAttendanceCustomFields) throw new Error('Chỉ được thêm tối đa 12 trường.');
+  return keys.map((value, index) => {
+    const key = String(value);
+    const label = String(form.get('label_' + key) ?? '').trim();
+    const type = form.get('type_' + key);
+    if (!label || label.length > 100) throw new Error('Vui lòng kiểm tra tên trường thứ ' + (index + 1) + '.');
+    if (type !== 'text' && type !== 'email' && type !== 'tel') throw new Error('Hãy chọn loại câu trả lời.');
+    return { key, label, type, required: form.has('required_' + key) };
+  });
+}

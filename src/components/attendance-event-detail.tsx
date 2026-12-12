@@ -7,7 +7,8 @@ import { attendanceInputTime, attendanceScheduleNotice, attendanceTimeToIso } fr
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import { useSearchParams } from 'next/navigation';
-import { maxAttendanceCustomFields, parseAttendanceCustomFields } from '@/lib/attendance-form';
+import { AttendanceFields } from './attendance-fields';
+import { readAttendanceFields } from '@/lib/attendance-form';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Dialog, Notice, PageHeader } from '@/components/ui';
@@ -161,7 +162,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
     }
     let customFields;
     try {
-      customFields = parseAttendanceCustomFields(String(form.get('customFieldLabels') ?? ''));
+      customFields = readAttendanceFields(form);
     } catch (reason) {
       setEditError(userErrorMessage(reason, 'Trường bổ sung không hợp lệ.'));
       return;
@@ -326,7 +327,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         {editOpen && <AttendanceLocationPicker latitude={event.latitude} longitude={event.longitude} radius={event.geofenceRadiusMeters} required={event.locationRequired} />}
         <label className="field-label">Số người dự kiến<input className="field-input" name="expectedAttendees" type="number" min="0" max="100000" defaultValue={event.expectedAttendees} required /></label>
         <div className="attendance-form-pair"><label className="field-label">Lượt song song<input className="field-input" name="maxActiveCheckins" type="number" min="1" max="250" defaultValue={event.maxActiveCheckins} required /></label><label className="field-label">Giới hạn hàng đợi<input className="field-input" name="maxQueueSize" type="number" min="10" max="50000" defaultValue={event.maxQueueSize} required /></label></div>
-        <label className="field-label">Trường bổ sung <span className="field-help">Tối đa {maxAttendanceCustomFields} trường. Mỗi dòng: Tên | text/email/tel | required/optional</span><textarea className="field-textarea" name="customFieldLabels" rows={3} placeholder={'Mã lớp | text | required\nEmail liên hệ | email | optional'} defaultValue={event.customFields.map((field) => `${field.label} | ${field.type} | ${field.required ? 'required' : 'optional'}`).join('\n')} /></label>
+        {editOpen && <AttendanceFields initial={event.customFields} locked={event.checkedIn > 0} />}
         <div className="attendance-check-options"><label><input type="checkbox" name="photoRequired" defaultChecked={event.photoRequired} /> Ảnh chụp trực tiếp</label></div>
         {editError && <Notice tone="error">{editError}</Notice>}
       </form>
