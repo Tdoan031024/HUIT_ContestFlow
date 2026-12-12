@@ -7,6 +7,7 @@ import { attendanceInputTime, attendanceScheduleNotice, attendanceTimeToIso } fr
 import { AttendanceLocationPicker } from '@/components/attendance-location-picker';
 
 import { useSearchParams } from 'next/navigation';
+import { AttendanceExport } from './attendance-export';
 import { AttendanceFields } from './attendance-fields';
 import { readAttendanceFields } from '@/lib/attendance-form';
 import Link from 'next/link';
@@ -282,9 +283,7 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
         <section className="attendance-workspace" aria-labelledby="attendance-records-title">
           <div className="attendance-section-heading">
             <div><div className="eyebrow">KẾT QUẢ</div><h2 id="attendance-records-title">Người tham dự</h2><p>{total.toLocaleString('vi-VN')} {debouncedSearch ? 'kết quả tìm kiếm' : 'lượt đã ghi nhận'}</p></div>
-            <div className="attendance-toolbar"><label className="attendance-search"><Icon name="search" size={17} /><span className="sr-only">Tìm người tham dự</span><input value={search} onChange={(input) => setSearch(input.target.value)} placeholder="Tên, mã SV hoặc email" /></label>{loading || search.trim() !== debouncedSearch
-              ? <button className="button secondary-button small-button" type="button" disabled>Xuất CSV</button>
-              : <a className="button secondary-button small-button" href={`/api/attendance/${event.id}/records?format=csv${debouncedSearch ? `&q=${encodeURIComponent(debouncedSearch)}` : ''}`} download>↓ {debouncedSearch ? 'CSV kết quả lọc' : 'CSV toàn bộ'}</a>}<button className="button secondary-button small-button" type="button" aria-label="Tải lại kết quả" onClick={() => void reload()}>Tải lại</button></div>
+            <div className="attendance-toolbar"><label className="attendance-search"><Icon name="search" size={17} /><span className="sr-only">Tìm người tham dự</span><input value={search} onChange={(input) => setSearch(input.target.value)} placeholder="Tên, mã SV hoặc email" /></label><AttendanceExport eventId={event.id} query={debouncedSearch} disabled={loading || search.trim() !== debouncedSearch} /><button className="button secondary-button small-button" type="button" aria-label="Tải lại kết quả" onClick={() => void reload()}>Tải lại</button></div>
           </div>
           {records.length ? <div className="attendance-record-list">
             {records.map((record) => <article className="attendance-record-row" key={record.id}>
