@@ -138,3 +138,22 @@ export function qrSvgPath(matrix: boolean[][]) {
   matrix.forEach((row, y) => row.forEach((dark, x) => { if (dark) commands.push(`M${x + quietZone} ${y + quietZone}h1v1h-1z`); }));
   return { size: matrix.length + quietZone * 2, path: commands.join('') };
 }
+
+export function downloadAttendanceQr(qr: ReturnType<typeof qrSvgPath>, eventName: string) {
+  // Keep the four-module white border and draw every module on whole pixels.
+  const scale = 24;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = qr.size * scale;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Không tạo được ảnh QR.');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#101828';
+  ctx.fill(new Path2D(qr.path));
+  const name = eventName.normalize('NFC').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 60).replace(/^-+|-+$/g, '');
+  const link = document.createElement('a');
+  link.download = 'QR-' + (name || 'diem-danh') + '.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}

@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Dialog, Notice, PageHeader } from '@/components/ui';
 import { Icon } from '@/components/icons';
-import { createQrMatrix, qrSvgPath } from '@/lib/qr-code';
+import { createQrMatrix, downloadAttendanceQr, qrSvgPath } from '@/lib/qr-code';
 
 type EventStatus = 'DRAFT' | 'OPEN' | 'CLOSED' | 'COMPLETED' | 'ARCHIVED';
 type EventData = {
@@ -306,6 +306,15 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
           <div className="eyebrow">MÃ ĐIỂM DANH</div><h2>Chia sẻ sự kiện</h2><p>Người tham gia quét mã hoặc mở liên kết bằng trình duyệt điện thoại.</p>
           {qr ? <svg className="attendance-qr-svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label="Mã QR điểm danh"><rect width={qr.size} height={qr.size} fill="white" /><path d={qr.path} fill="#101828" /></svg> : <div className="attendance-qr-error">Không tạo được QR. Hãy kiểm tra địa chỉ triển khai trong HCF_APP_BASE_URL.</div>}
           <a className="attendance-share-url" href={publicUrl} target="_blank" rel="noreferrer">{publicUrl}</a>
+          {qr && <button className="button primary-button" type="button" onClick={() => {
+            try { downloadAttendanceQr(qr, event.name); }
+            catch { setError('Không tải được ảnh QR. Hãy thử lại hoặc sao chép liên kết.'); }
+          }}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+            </svg>
+            Tải mã QR (PNG)
+          </button>}
           <button className="button secondary-button" type="button" onClick={() => void copyPublicLink()}>{copyDone ? 'Đã sao chép' : 'Sao chép liên kết'}</button>
         </section>
         <section className="attendance-settings-summary"><div className="eyebrow">ĐIỀU KIỆN</div><h2>Cấu hình điểm danh</h2><dl>

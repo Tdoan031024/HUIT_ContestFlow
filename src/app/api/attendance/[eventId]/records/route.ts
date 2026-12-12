@@ -21,10 +21,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ even
       select: { fullName: true, studentId: true, email: true, organization: true, checkedInAt: true, latitude: true, longitude: true, locationAccuracyMeters: true, customAnswers: true, manualOverride: true, overrideReason: true },
     });
     const fields = Array.isArray(event.customFields) ? event.customFields as Array<{ key: string; label: string }> : [];
-    const headings = ['Họ và tên', 'Mã sinh viên', 'Email', 'Đơn vị', ...fields.map((field) => field.label), 'Thời điểm điểm danh', 'Vĩ độ', 'Kinh độ', 'Độ chính xác (m)', 'Điểm danh ngoại lệ', 'Lý do ngoại lệ'];
+    const headings = ['Họ và tên', 'Mã sinh viên', 'Email', 'Đơn vị', ...fields.map((field) => field.label), 'Thời điểm điểm danh', 'Trạng thái điểm danh', 'Vĩ độ', 'Kinh độ', 'Độ chính xác (m)', 'Điểm danh ngoại lệ', 'Lý do ngoại lệ'];
     const lines = [headings, ...rows.map((row) => {
       const answers = row.customAnswers && typeof row.customAnswers === 'object' && !Array.isArray(row.customAnswers) ? row.customAnswers as Record<string, unknown> : {};
-      return [row.fullName, row.studentId, row.email, row.organization, ...fields.map((field) => answers[field.key]), row.checkedInAt.toISOString(), row.latitude, row.longitude, row.locationAccuracyMeters, row.manualOverride ? 'Có' : 'Không', row.overrideReason];
+      return [row.fullName, row.studentId, row.email, row.organization, ...fields.map((field) => answers[field.key]), row.checkedInAt.toISOString(), row.manualOverride ? 'Ngoại lệ' : 'Hợp lệ', row.latitude, row.longitude, row.locationAccuracyMeters, row.manualOverride ? 'Có' : 'Không', row.overrideReason];
     })]
       .map((row) => row.map(csvCell).join(',')).join('\r\n');
     return new Response(`\uFEFF${lines}`, { headers: { ...privateNoStoreHeaders(), 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="attendance-${eventId}.csv"` } });
