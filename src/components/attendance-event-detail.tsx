@@ -322,7 +322,22 @@ export function AttendanceEventDetail({ eventId }: { eventId: string }) {
           <div><dt>Hàng đợi</dt><dd>{event.maxQueueSize.toLocaleString('vi-VN')} lượt tối đa</dd></div>
           {event.customFields.map((field) => <div key={field.key}><dt>{field.label}</dt><dd>{field.required ? 'Bắt buộc' : 'Tùy chọn'}</dd></div>)}
         </dl></section>
-        <section className="attendance-settings-summary attendance-audit-panel"><div className="eyebrow">NHẬT KÝ</div><h2>Hoạt động quản trị</h2><div className="attendance-audit-list">{audit.length ? audit.slice(0, 12).map((item) => <div className="attendance-audit-item" key={item.id}><strong>{auditLabel(item.action)}</strong><span>{item.actor?.fullName ?? 'Người tham gia / hệ thống'}</span><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time></div>) : <p>Chưa có hoạt động.</p>}</div></section>
+        <details className="attendance-settings-summary attendance-audit-panel">
+          <summary>
+            <span className="eyebrow">NHẬT KÝ</span>
+            <h2>Hoạt động quản trị</h2>
+            <Icon name="chevron-down" size={18} />
+          </summary>
+          <div className="attendance-audit-list">
+            {audit.length ? audit.slice(0, 12).map((item) => (
+              <div className="attendance-audit-item" key={item.id}>
+                <strong>{auditLabel(item.action)}</strong>
+                <span>{item.actor?.fullName ?? 'Người tham gia / hệ thống'}</span>
+                <time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time>
+              </div>
+            )) : <p>Chưa có hoạt động.</p>}
+          </div>
+        </details>
       </aside>
     </div>
 
