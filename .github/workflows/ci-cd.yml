@@ -46,14 +46,16 @@ jobs:
           mkdir -p migration-tools
           node -e 'const { packages } = require("./package-lock.json"); require("fs").writeFileSync("migration-tools/package.json", JSON.stringify({ private: true, dependencies: { prisma: packages["node_modules/prisma"].version, dotenv: packages["node_modules/dotenv"].version } }));'
           npm --prefix migration-tools install --package-lock-only --ignore-scripts --no-audit --no-fund
-          tar -czf hcf-cpanel-release.tar.gz app.cjs .next public package.json package-lock.json prisma prisma.config.ts next.config.ts src/generated/prisma migration-tools
+          npm ci --omit=dev --no-audit --no-fund
+          node -e 'require("next"); require("@prisma/adapter-mariadb"); require("exceljs");'
+          tar --exclude=.next/cache -czf hcf-cpanel-release.tar.gz prisma prisma.config.ts migration-tools app.cjs .next public package.json package-lock.json next.config.ts src/generated/prisma node_modules
 
       - name: Verify docs are excluded from cPanel release
         if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         run: |
           tar -tzf hcf-cpanel-release.tar.gz > /tmp/hcf-cpanel-release-files.txt
-          if grep -Eq '(^|/)docs(/|$)' /tmp/hcf-cpanel-release-files.txt; then
-            echo "::error::The cPanel release archive must not contain a docs directory."
+          if grep -v '^node_modules/' /tmp/hcf-cpanel-release-files.txt | grep -E '(^|/)docs(/|$)'; then
+            echo "::error::The cPanel release archive must exclude application docs."
             exit 1
           fi
 
@@ -121,8 +123,11 @@ jobs:
             cd "$APP_PATH"
             ARCHIVE="$APP_PATH/hcf-cpanel-release.tar.gz"
             MIGRATION_DIR=$(mktemp -d "$HOME/.contestflow-migrate.XXXXXXXX")
-            trap 'rm -rf -- "$MIGRATION_DIR"' EXIT
-            tar -xzf "$ARCHIVE" -C "$MIGRATION_DIR" prisma prisma.config.ts migration-tools
+            RELEASE_DIR=$(mktemp -d "$HOME/.contestflow-release.XXXXXXXX")
+            trap 'rm -rf -- "$MIGRATION_DIR" "$RELEASE_DIR"' EXIT
+            echo "Extracting verified release"
+            tar -xzf "$ARCHIVE" -C "$RELEASE_DIR"
+            mv "$RELEASE_DIR/prisma" "$RELEASE_DIR/prisma.config.ts" "$RELEASE_DIR/migration-tools" "$MIGRATION_DIR/"
             mv "$MIGRATION_DIR/migration-tools/"package*.json "$MIGRATION_DIR/"
             [ ! -f "$APP_PATH/.env" ] || ln -s "$APP_PATH/.env" "$MIGRATION_DIR/.env"
             (
@@ -132,11 +137,22 @@ jobs:
               ./node_modules/.bin/prisma migrate deploy
               ./node_modules/.bin/prisma migrate status
             )
-            tar --exclude=migration-tools -xzf "$ARCHIVE" -C "$APP_PATH"
-            rm -f "$ARCHIVE"
-            npm ci --omit=dev --no-audit --no-fund
+            echo "Installing verified runtime dependencies"
+            test -f "$RELEASE_DIR/node_modules/next/package.json"
+            if [ -e node_modules ] || [ -L node_modules ]; then
+              mv -T node_modules "$RELEASE_DIR/previous-node_modules"
+            fi
+            if ! mv -T "$RELEASE_DIR/node_modules" node_modules; then
+              if [ -e "$RELEASE_DIR/previous-node_modules" ] || [ -L "$RELEASE_DIR/previous-node_modules" ]; then
+                mv -T "$RELEASE_DIR/previous-node_modules" node_modules
+              fi
+              exit 1
+            fi
+            echo "Publishing application files and restarting Node.js"
+            cp -a "$RELEASE_DIR/.next" "$RELEASE_DIR/public" "$RELEASE_DIR/app.cjs" "$RELEASE_DIR/package.json" "$RELEASE_DIR/package-lock.json" "$RELEASE_DIR/next.config.ts" "$RELEASE_DIR/src" "$MIGRATION_DIR/prisma" "$MIGRATION_DIR/prisma.config.ts" "$APP_PATH/"
             mkdir -p tmp
             touch tmp/restart.txt
+            rm -f "$ARCHIVE"
 
       - name: Verify production login after restart
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
