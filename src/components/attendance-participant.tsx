@@ -382,22 +382,26 @@ export function AttendanceParticipant({ event, initialTime }: { event: Participa
     if (event.photoRequired && !photo && !photoPreview) { if (!stream) askCamera(); document.getElementById('attendance-photo')?.scrollIntoView({ block: 'center' }); return; }
     setBusy(true); setError(''); setErrorHint('');
     try {
-      let photoKey: string | null = null;
-      if (photo) {
-        const upload = await fetch(`/api/public/attendance/${event.code}/photo`, { method: 'POST', headers: { 'Content-Type': photo.type || 'image/jpeg' }, body: photo });
-        if (!upload.ok) throw await errorText(upload);
-        photoKey = (await upload.json() as { photoKey: string }).photoKey;
-      }
       idempotencyRef.current ??= crypto.randomUUID();
       const body = {
         idempotencyKey: idempotencyRef.current,
         fullName: String(form.get('fullName') ?? ''), studentId: String(form.get('studentId') ?? ''),
         email: String(form.get('email') ?? ''), organization: String(form.get('organization') ?? ''),
         customAnswers: Object.fromEntries(event.customFields.map(({ key }) => [key, String(form.get(key) ?? '').trim()])),
-        photoKey,
         ...(location ? { latitude: location.latitude, longitude: location.longitude, accuracy: location.accuracy, locationCapturedAt: location.capturedAt } : {}),
       };
-      const response = await fetch(`/api/public/attendance/${event.code}/check-in`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const headers = new Headers();
+      let requestBody: BodyInit;
+      if (photo) {
+        const formData = new FormData();
+        formData.set('submission', JSON.stringify(body));
+        formData.set('photo', photo, 'attendance.jpg');
+        requestBody = formData;
+      } else {
+        headers.set('Content-Type', 'application/json');
+        requestBody = JSON.stringify(body);
+      }
+      const response = await fetch(`/api/public/attendance/${event.code}/check-in`, { method: 'POST', headers, body: requestBody });
       if (!response.ok) throw await errorText(response);
       const data = await response.json() as { checkedInAt?: string };
       setCheckedInAt(data.checkedInAt ?? new Date().toISOString()); setStatus('CHECKED_IN');
