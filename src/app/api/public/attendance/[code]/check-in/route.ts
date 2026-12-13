@@ -27,7 +27,7 @@ const submissionSchema = z.object({
 async function failedResponse(eventId: string, request: Request, status: number, reasonCode: string, message: string, ticketId?: string) {
   await prisma.attendanceFailure.create({ data: { eventId, reasonCode, sourceHash: sha256(getClientAddress(request)) } }).catch(() => undefined);
   if (ticketId) await removeAttendanceTicketPhotos(eventId, ticketId);
-  return Response.json({ error: message }, { status });
+  return Response.json({ code: reasonCode, error: message }, { status, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {

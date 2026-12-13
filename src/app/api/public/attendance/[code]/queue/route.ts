@@ -46,8 +46,8 @@ export async function POST(request: Request, { params }: Context) {
   const ticket = await prisma.attendanceQueueTicket.create({ data: { eventId: event.id, tokenHash: sha256(token), clientHash: getEventClientHash(request) } });
   await setAttendanceToken(code, token);
   await promoteOneWaitingTicket(event.id);
-  const current = await prisma.attendanceQueueTicket.findUnique({ where: { id: ticket.id }, select: { status: true } });
-  return Response.json({ ok: true, status: current?.status ?? 'WAITING', ticketId: ticket.id, cookie: attendanceCookieName(code) }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
+  const current = await prisma.attendanceQueueTicket.findUnique({ where: { id: ticket.id }, select: { status: true, activeUntil: true } });
+  return Response.json({ ok: true, status: current?.status ?? 'WAITING', activeUntil: current?.activeUntil ?? null, ticketId: ticket.id, cookie: attendanceCookieName(code) }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
 }
 
 export async function GET(_request: Request, { params }: Context) {
