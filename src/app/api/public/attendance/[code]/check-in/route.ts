@@ -4,8 +4,9 @@ import { attendanceWindowState } from '@/lib/attendance-time';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import {
-  checkinRateLimitKey, consumeAttendanceRateLimit, getAttendanceToken,
-  getClientAddress, hasAttendancePhoto, removeAttendanceTicketPhotos, sha256,
+  checkinRateLimitKey, consumeAttendanceRateLimit, getAttendanceToken, hasAttendancePhoto,
+  getClientAddress, promoteOneWaitingTicket, readLimitedBody, removeAttendanceTicketPhotos,
+  saveAttendancePhoto, sha256, uploadRateLimitKey,
 } from '@/lib/attendance';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,7 @@ async function failedResponse(eventId: string, request: Request, status: number,
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ code: string }> }) {
+  const requestStartedAt = performance.now();
   const { code } = await params;
   if (!/^[A-Za-z0-9_-]{20,48}$/.test(code)) return Response.json({ error: 'Liên kết điểm danh không hợp lệ.' }, { status: 404 });
   const token = await getAttendanceToken(code);
@@ -45,10 +47,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
   const now = new Date();
   const retryAfter = await consumeAttendanceRateLimit(checkinRateLimitKey(code, request), 300, 60_000);
   if (retryAfter) return Response.json({ error: 'Có quá nhiều yêu cầu. Hãy thử lại sau.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(retryAfter / 1000)) } });
+  const isMultipart = request.headers.get('content-type')?.toLowerCase().startsWith('multipart/form-data') ?? false;
+  if (isMultipart) {
+    const photoRetryAfter = await consumeAttendanceRateLimit(uploadRateLimitKey(code, tokenHash), 5, 60_000);
+    if (photoRetryAfter) return Response.json({ error: 'Bạn đã chụp ảnh quá nhiều lần. Hãy chờ một phút.' }, { status: 429, headers: { 'Retry-After': String(Math.ceil(photoRetryAfter / 1000)) } });
+  }
   const bodyLength = Number(request.headers.get('content-length') ?? 0);
-  if (bodyLength > 20_000) return Response.json({ error: 'Thông tin gửi lên vượt giới hạn.' }, { status: 413 });
+  const maxBodyLength = isMultipart ? 2_100_000 : 20_000;
+  if (bodyLength > maxBodyLength) return Response.json({ error: 'Thông tin gửi lên vượt giới hạn.' }, { status: 413 });
   let raw: unknown;
-  try { raw = await request.json(); } catch { return Response.json({ error: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 }); }
+  let uploadedPhoto: File | null = null;
+  try {
+    const bytes = await readLimitedBody(request, maxBodyLength);
+    if (isMultipart) {
+      const headers = new Headers(request.headers);
+      headers.delete('content-length'); headers.delete('transfer-encoding');
+      const formData = await new Request(request.url, { method: 'POST', headers, body: bytes }).formData();
+      const submission = formData.get('submission');
+      if (typeof submission !== 'string') return Response.json({ error: 'Thiếu thông tin điểm danh.' }, { status: 400 });
+      raw = JSON.parse(submission);
+      const photoPart = formData.get('photo');
+      if (photoPart instanceof File && photoPart.size > 0) uploadedPhoto = photoPart;
+      else if (photoPart != null) return Response.json({ error: 'Ảnh gửi lên không hợp lệ.' }, { status: 400 });
+    } else raw = JSON.parse(bytes.toString('utf8'));
+  } catch (error) {
+    if (error instanceof Error && error.message === 'PAYLOAD_TOO_LARGE') return Response.json({ error: 'Thông tin gửi lên vượt giới hạn.' }, { status: 413 });
+    return Response.json({ error: 'Dữ liệu gửi lên không hợp lệ.' }, { status: 400 });
+  }
   const parsed = submissionSchema.safeParse(raw);
   if (!parsed.success) return Response.json({ error: parsed.error.issues[0]?.message ?? 'Vui lòng kiểm tra lại thông tin.' }, { status: 400 });
   const data = parsed.data;
@@ -72,8 +97,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
     const result = checkRange(ticket.event, location, now.getTime());
     if (result.code !== 'OK') return reject(result.code === 'LOCATION_OUT_OF_RANGE' ? 403 : 400, result.code, result.message);
   }
-  if (ticket.event.photoRequired && !data.photoKey) return reject(400, 'PHOTO_REQUIRED', 'Cần chụp ảnh trực tiếp trước khi gửi điểm danh.');
-  if (data.photoKey && !data.photoKey.startsWith(`${ticket.eventId}/${ticket.id}/`)) return reject(400, 'PHOTO_INVALID', 'Ảnh không thuộc lượt điểm danh này.');
+  if (ticket.event.photoRequired && !data.photoKey && !uploadedPhoto) return reject(400, 'PHOTO_REQUIRED', 'Cần chụp ảnh trực tiếp trước khi gửi điểm danh.');
+  if (uploadedPhoto && data.photoKey) return reject(400, 'PHOTO_INVALID', 'Chỉ gửi một ảnh cho mỗi lượt điểm danh.');
+  let photoKey = data.photoKey ?? null;
+  if (uploadedPhoto) {
+    const contentType = uploadedPhoto.type.toLowerCase();
+    if (uploadedPhoto.size < 12 || uploadedPhoto.size > 2_000_000 || (contentType !== 'image/jpeg' && contentType !== 'image/webp')) {
+      return reject(413, 'PHOTO_INVALID', 'Ảnh phải là JPEG hoặc WebP và không vượt quá 2 MB.');
+    }
+    const bytes = Buffer.from(await uploadedPhoto.arrayBuffer());
+    const isJpeg = contentType === 'image/jpeg' && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp = contentType === 'image/webp' && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+    if (!isJpeg && !isWebp) return reject(415, 'PHOTO_INVALID', 'Định dạng ảnh không hợp lệ.');
+    photoKey = await saveAttendancePhoto(ticket.eventId, ticket.id, bytes, isJpeg ? 'jpg' : 'webp');
+  }
+  if (photoKey && !photoKey.startsWith(`${ticket.eventId}/${ticket.id}/`)) return reject(400, 'PHOTO_INVALID', 'Ảnh không thuộc lượt điểm danh này.');
   if (data.photoKey && !await hasAttendancePhoto(data.photoKey)) return reject(400, 'PHOTO_MISSING', 'Không tìm thấy ảnh vừa tải lên. Hãy chụp lại ảnh.');
   const identity = (data.studentId || data.email).trim().toLocaleLowerCase('en-US');
   const identityHash = sha256(`${ticket.eventId}\0${identity}`);
@@ -90,24 +128,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ cod
         organization: data.organization || null, customAnswers: data.customAnswers as never,
         latitude: location?.latitude ?? null, longitude: location?.longitude ?? null,
         locationAccuracyMeters: location?.accuracy ?? null, locationCapturedAt: location?.capturedAt ?? null,
-        photoKey: data.photoKey ?? null,
+        photoKey,
       } });
       await tx.attendanceQueueTicket.update({ where: { id: ticket.id }, data: { status: 'CHECKED_IN', checkedInAt: new Date(), activeUntil: null } });
       await tx.attendanceCapacitySlot.updateMany({ where: { ticketId: ticket.id }, data: { ticketId: null } });
-      await tx.auditEvent.create({ data: { action: 'ATTENDANCE_CHECKED_IN', entityType: 'AttendanceRecord', entityId: created.id, details: { eventId: ticket.eventId, hasLocation: Boolean(location), hasPhoto: Boolean(data.photoKey) } } });
+      await tx.auditEvent.create({ data: { action: 'ATTENDANCE_CHECKED_IN', entityType: 'AttendanceRecord', entityId: created.id, details: { eventId: ticket.eventId, hasLocation: Boolean(location), hasPhoto: Boolean(photoKey) } } });
       return created;
     });
-    await prisma.attendanceCapacitySlot.updateMany({ where: { ticketId: ticket.id }, data: { ticketId: null } });
-    const waitingTicket = await prisma.attendanceQueueTicket.findFirst({ where: { eventId: ticket.eventId, status: 'WAITING' }, select: { id: true } });
-    if (waitingTicket) await prisma.$transaction(async (tx) => {
-      const slot = await tx.attendanceCapacitySlot.findFirst({ where: { eventId: ticket.eventId, ticketId: null }, orderBy: { slotNo: 'asc' }, select: { id: true } });
-      if (!slot) return;
-      const claimed = await tx.attendanceCapacitySlot.updateMany({ where: { id: slot.id, ticketId: null }, data: { ticketId: waitingTicket.id } });
-      if (!claimed.count) return;
-      const activated = await tx.attendanceQueueTicket.updateMany({ where: { id: waitingTicket.id, status: 'WAITING' }, data: { status: 'ACTIVE', activeUntil: new Date(Date.now() + 5 * 60 * 1000) } });
-      if (!activated.count) await tx.attendanceCapacitySlot.updateMany({ where: { id: slot.id, ticketId: waitingTicket.id }, data: { ticketId: null } });
-    });
-    return Response.json({ ok: true, checkedInAt: record.checkedInAt }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } });
+    // The record and freed slot are committed. Queue promotion can run off the
+    // attendee's response path; waiting participants also promote while polling.
+    void promoteOneWaitingTicket(ticket.eventId).catch(() => undefined);
+    return Response.json({ ok: true, checkedInAt: record.checkedInAt }, { status: 201, headers: {
+      'Cache-Control': 'private, no-store',
+      'Server-Timing': `checkin;dur=${(performance.now() - requestStartedAt).toFixed(1)}`,
+    } });
   } catch (error) {
     if (error instanceof Error && error.message === 'TICKET_EXPIRED') return reject(409, 'QUEUE_EXPIRED', 'Lượt điểm danh đã hết hạn. Hãy vào lại hàng đợi.');
     if (error instanceof Error && error.message === 'EVENT_CLOSED') return reject(409, 'EVENT_CLOSED', 'Sự kiện đã đóng điểm danh.');
